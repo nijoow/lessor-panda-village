@@ -3,7 +3,7 @@ import type {
   BambooPlacement,
   NoticeBoardPlacement,
 } from "@/constants/world/types";
-import { BENCH_SPEC } from "@/constants/world/objects";
+import { BENCH_SPEC, RIVER_BENCH_SPEC, benchSeatPosition } from "@/constants/world/objects";
 import { PLAYER_MOTION } from "@/domain/player";
 
 export interface PlayerWorld {
@@ -47,13 +47,10 @@ export function nearbyObjects(world: PlayerWorld, x: number, z: number) {
 export function nearestSeat(bench: BenchPlacement, x: number, z: number) {
   const cos = Math.cos(bench.rotation),
     sin = Math.sin(bench.rotation);
-  const slot =
+  const slot = bench.sharedWithRepa ? RIVER_BENCH_SPEC.seats.visitor.slot :
     (x - bench.x) * cos - (z - bench.z) * sin <= 0
       ? -BENCH_SPEC.seatOffset
       : BENCH_SPEC.seatOffset;
-  return {
-    x: bench.x + slot * cos,
-    z: bench.z - slot * sin,
-    ry: bench.rotation,
-  };
+  const front = bench.sharedWithRepa ? RIVER_BENCH_SPEC.frontOffset : 0;
+  return benchSeatPosition(bench, slot, front);
 }

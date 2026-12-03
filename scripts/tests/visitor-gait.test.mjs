@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { AnimationMixer, Quaternion, Vector3 } from "three";
+import modelUrls from "../../src/constants/visitorLods.json" with { type: "json" };
+import locomotion from "../../src/constants/playerLocomotion.json" with { type: "json" };
+import { loadPlayerRig, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
+
+test("both visitor gaits roll from heel to toe, swing the opposite forepaw, and plant the visible sole", async () => {
+  const { scene, animations } = await loadPlayerRig(modelUrls.near);
+  const mixer = new AnimationMixer(scene);
+  const soles = weightedFeet(scene);
+  const bind = ["L", "R"].map((side) =>
+    scene
+      .getObjectByName("foot" + side)
+      .getWorldQuaternion(new Quaternion())
+      .invert(),
+  );
+  for (const [name, stance] of [
+    ["RepaWalk", 0.5],
+    ["RepaRun", 0.28],
+  ]) {
+    const running = name === "RepaRun";
+    const clip = animations.find((a) => a.name === name);
+    mixer.stopAllAction();
+    mixer.clipAction(clip).play();
+    const pitches = [[], []];
+    const wristTravel = [[], []];
+    const ankles = [[], []];
+    let highestFlight = 0;
+    for (let f = 0; f < 200; f++) {
+      const phase = f / 200;
+      mixer.setTime(phase * clip.duration);
+      scene.updateMatrixWorld(true);
+      const heights = soleHeights(soles);
+      highestFlight = Math.max(highestFlight, Math.min(...heights));
+      for (const [i, side] of ["L", "R"].entries()) {
+        const joint = (n) => scene.getObjectByName(n + side);
+        const ankle = joint("foot");
+        const step = (phase + i / 2) % 1;
+        const q = ankle.getWorldQuaternion(new Quaternion()).multiply(bind[i]);
+        const forward = new Vector3(0, 0, 1).applyQuaternion(q);
+        const pitch = (Math.atan2(-forward.y, forward.z) * 180) / Math.PI;
+        pitches[i].push(pitch);
+        assert.ok(heights[i] > -0.001, "visible pad penetrated the ground");
+        if (step < stance) assert.ok(heights[i] < 0.001, "support pad floated above the path");
+        if (step < 0.02) assert.ok(pitch < -4, "leading heel should be below the toes");
+        if (Math.abs(step - stance) < 0.018) assert.ok(pitch > 19, "push-off should raise the heel");
+        const position = (n) => joint(n).getWorldPosition(new Vector3());
+        const upper = position("forearm").sub(position("arm"));
+        const lower = position("hand").sub(position("forearm"));
+        const bend = (upper.angleTo(lower) * 180) / Math.PI;
+        assert.ok(bend > (running ? 35 : 18) && bend < (running ? 80 : 48), "elbow loses its soft flex");
+        wristTravel[i].push(position("hand").z);
+        ankles[i].push(position("foot").z);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      assert.ok(Math.max(...pitches[i]) > (running ? 40 : 28));
+      const hands = wristTravel[i],
+        feet = ankles[i];
+      const a = hands.reduce((s, x) => s + x, 0) / hands.length,
+        b = feet.reduce((s, x) => s + x, 0) / feet.length;
+      const covariance = hands.reduce((s, x, j) => s + (x - a) * (feet[j] - b), 0);
+      assert.ok(covariance < 0, "arm and same-side leg should move in opposition");
+    }
+    if (running) assert.ok(highestFlight > 0.02, "run cycle needs a flight phase");
+  }
+});
+
+test("the thigh, shoulder and wrist surfaces keep their shape through both strides", async () => {
+  const { scene, animations } = await loadPlayerRig(modelUrls.near);
+  const body = scene.getObjectByName("ClassicVisitorBody");
+  const {
+    index,
+    attributes: { position },
+  } = body.geometry;
+  const rest = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i));
+  const region = ({ x, y, z }) =>
+    (y > 0.21 && y < 0.73 && Math.abs(x) < 0.62 && z > -0.29) ||
+    (Math.abs(x) > 0.42 && y >= 0.66 && y < 1.38 && z > -0.25);
+  const edges = new Map();
+  for (let t = 0; t < index.count; t += 3) {
+    for (let c = 0; c < 3; c++) {
+      const a = index.getX(t + c),
+        b = index.getX(t + ((c + 1) % 3));
+      if (!region(rest[a]) || !region(rest[b])) continue;
+      const length = rest[a].distanceTo(rest[b]);
+      if (length >= 0.02) edges.set(Math.min(a, b) * rest.length + Math.max(a, b), { a, b, length });
+    }
+  }
+  assert.ok(edges.size > 300, "expected thigh and calf attachment geometry");
+  const points = new Map();
+  for (const { a, b } of edges.values()) for (const i of [a, b]) points.set(i, new Vector3());
+  const mixer = new AnimationMixer(scene);
+  for (const clip of animations.filter((a) => a.name === "RepaWalk" || a.name === "RepaRun")) {
+    mixer.stopAllAction();
+    mixer.clipAction(clip).play();
+    for (let f = 0; f < 32; f++) {
+      mixer.setTime((clip.duration * f) / 32);
+      scene.updateMatrixWorld(true);
+      for (const [i, p] of points) body.getVertexPosition(i, p);
+      for (const { a, b, length } of edges.values()) {
+        const posedLength = points.get(a).distanceTo(points.get(b));
+        assert.ok(
+          posedLength <= Math.max(length * 2.55, length + 0.06),
+          `${clip.name} pulls a spike from the fur at ${a}/${b}`,
+        );
+      }
+    }
+  }
+});
+
+// Follow heel and toe vertices on the surface the player actually sees. A foot
+// bone can rotate without carrying the visible pad with it.
+for (const [level, url] of Object.entries(modelUrls)) {
+  test(`the visible ${level} soles roll and stay planted at controller speed`, async () => {
+    const { scene, animations } = await loadPlayerRig(modelUrls.near);
+    const body = scene.getObjectByName("ClassicVisitorBody");
+    if (level !== "near") {
+      const lod = await loadPlayerRig(url);
+      body.geometry = lod.scene.getObjectByName(body.name).geometry;
+    }
+    const mixer = new AnimationMixer(scene);
+    const bind = body.geometry.attributes.position;
+    const feet = weightedFeet(scene).map((vertices) => {
+      const soles = vertices.map(([, i]) => i).filter((i) => bind.getY(i) < 0.12);
+      const z = soles.map((i) => bind.getZ(i));
+      return {
+        soles,
+        heel: soles.filter((i) => bind.getZ(i) < Math.min(...z) + 0.065),
+        toe: soles.filter((i) => bind.getZ(i) > Math.max(...z) - 0.065),
+      };
+    });
+    const p = new Vector3();
+    const surface = (i) => body.getVertexPosition(i, p).applyMatrix4(body.matrixWorld);
+    const center = (ids) => ids.reduce((sum, i) => sum.add(surface(i)), new Vector3()).divideScalar(ids.length);
+    for (const { clip: name, speed, stance } of Object.values(locomotion)) {
+      const clip = animations.find((a) => a.name === name);
+      mixer.stopAllAction();
+      mixer.clipAction(clip).play();
+      for (const [side, { soles, heel, toe }] of feet.entries()) {
+        let contact,
+          previousZ,
+          slide = 0,
+          firstZ,
+          lastZ,
+          highestClearance = 0;
+        const frames = 200;
+        for (let f = 0; f < frames; f++) {
+          const t = f / frames;
+          mixer.setTime(((t + side / 2) % 1) * clip.duration);
+          scene.updateMatrixWorld(true);
+          let lowest = Infinity,
+            next;
+          for (const i of soles) {
+            const y = surface(i).y;
+            if (y < lowest) {
+              lowest = y;
+              next = i;
+            }
+          }
+          if (t === 0 || Math.abs(t - stance) < 0.0001) {
+            const forward = center(toe).sub(center(heel));
+            const angle = (Math.atan2(forward.y, forward.z) * 180) / Math.PI;
+            if (f === 0) {
+              assert.ok(angle > 15, "toe rises on landing");
+              firstZ = bind.getZ(next);
+            } else {
+              assert.ok(angle < -32, "heel peels off the ground");
+              lastZ = bind.getZ(next);
+            }
+          }
+          if (t < stance && contact !== undefined) {
+            slide += Math.abs(surface(contact).z - previousZ + (speed * clip.duration) / frames);
+          }
+          highestClearance = Math.max(highestClearance, lowest);
+          contact = next;
+          previousZ = surface(contact).z;
+        }
+        assert.ok(lastZ - firstZ > 0.24, "contact travels from the back to the front of the paw");
+        assert.ok(slide < 0.012, `${name} contact patch slid ${slide} world units`);
+        assert.ok(highestClearance > 0.105, "the passing foot visibly clears the path");
+      }
+    }
+  });
+}
+
+test("the end of the striped brush follows its base with a measurable delay", async () => {
+  const { scene, animations } = await loadPlayerRig(modelUrls.near);
+  const body = scene.getObjectByName("ClassicVisitorBody"),
+    hips = scene.getObjectByName("hips");
+  const bind = body.geometry.attributes.position;
+  const sections = [[], []];
+  for (let i = 0; i < bind.count; i++) {
+    const z = bind.getZ(i);
+    if (z > -0.97 && z < -0.9) sections[0].push(i);
+    if (z < -1.98) sections[1].push(i);
+  }
+  assert.ok(sections.every((s) => s.length > 8));
+  const mixer = new AnimationMixer(scene),
+    p = new Vector3();
+  for (const { clip: name } of Object.values(locomotion)) {
+    const clip = animations.find((a) => a.name === name);
+    mixer.stopAllAction();
+    mixer.clipAction(clip).play();
+    const motion = [[], []];
+    for (let f = 0; f < 64; f++) {
+      mixer.setTime((f * clip.duration) / 64);
+      scene.updateMatrixWorld(true);
+      sections.forEach((section, j) =>
+        motion[j].push(
+          section.reduce(
+            (sum, i) => sum + hips.worldToLocal(body.getVertexPosition(i, p).applyMatrix4(body.matrixWorld)).x,
+            0,
+          ) / section.length,
+        ),
+      );
+    }
+    const [base, tip] = motion.map((xs) => xs.indexOf(Math.max(...xs)));
+    const lag = (tip - base + 64) % 64;
+    assert.ok(lag >= 2 && lag < 14);
+    assert.ok(Math.max(...motion[1]) - Math.min(...motion[1]) > 0.35);
+  }
+});

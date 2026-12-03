@@ -23,10 +23,7 @@ export const ZoneBanner = () => {
   if (enterCount <= 1 || !zoneName) return null;
 
   return (
-    // VillageHeader가 상단 중앙을 쓴다: 타이틀 카드 아래에 낮/밤 상태 토스트가
-    // 붙으므로, 그 아래(모바일 약 140px, 데스크톱 약 180px)에서 시작해야 겹치지
-    // 않는다.
-    <div className="absolute inset-x-0 top-40 sm:top-52 z-40 flex justify-center pointer-events-none">
+    <div className="zone-toast">
       <motion.div
         key={enterCount}
         initial={{ opacity: 0, y: -14, scale: 0.96 }}
@@ -40,10 +37,10 @@ export const ZoneBanner = () => {
           times: [0, 0.12, 0.85, 1],
           ease: "easeOut",
         }}
-        className="glass-card rounded-full px-6 py-2.5 border-white/25 shadow-xl"
+        className="hud-surface px-5 py-2"
       >
-        <span className="text-white text-base sm:text-lg font-bold drop-shadow">
-          🐾 {zoneName}
+        <span className="text-base sm:text-lg">
+          {zoneName}
         </span>
       </motion.div>
     </div>

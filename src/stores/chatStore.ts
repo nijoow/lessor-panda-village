@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ChatMessage } from "@/types/multiplayer";
+import { createUuid } from "@/utils/uuid";
 
 const MAX_LOG_SIZE = 20;
 
@@ -28,7 +29,7 @@ export const useChatStore = create<ChatState>((set) => ({
     set((state) => ({
       chatLog: [
         ...state.chatLog.slice(-(MAX_LOG_SIZE - 1)),
-        { ...msg, messageId: crypto.randomUUID() },
+        { ...msg, messageId: createUuid() },
       ],
       lastMessages: { ...state.lastMessages, [msg.id]: msg },
     })),

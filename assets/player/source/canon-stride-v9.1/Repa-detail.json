@@ -1,0 +1,31 @@
+{
+  "character": "Repa",
+  "sourceV9": "6629bd4375e2bfb579cfaea42d6b51dc1a0656b4abe0ed8c5e9f4dafdd921371",
+  "nativeBlendSHA256": "4f4e83cbb9204d6c56abd2c3a74cde97141f2e4b7c2a9fa38775d425bdc1b3f5",
+  "shoulderVertices": 838,
+  "sleeveSectionAreaRatio": [
+    0.98108,
+    1
+  ],
+  "morphs": [
+    "BrowUp",
+    "Smile",
+    "MouthRound",
+    "JawOpen",
+    "Blink.L",
+    "Blink.R"
+  ],
+  "tangentFallbacks": 0,
+  "glbSHA256": "15c921349abe6d423116131954a971fe419f27868e0bc3ef799b6fe58a0989a9",
+  "embeddedFacialPerformances": [
+    "RepaDance",
+    "RepaIdle",
+    "RepaJump",
+    "RepaRun",
+    "RepaSit",
+    "RepaSitDown",
+    "RepaStandUp",
+    "RepaWalk",
+    "RepaWave"
+  ]
+}

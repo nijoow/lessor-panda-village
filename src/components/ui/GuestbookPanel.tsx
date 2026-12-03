@@ -34,8 +34,7 @@ interface Props {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const focusStyle =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-200";
+const focusStyle = "guestbook-focus";
 
 const formatWhen = (timestamp: number): string => {
   const elapsed = Date.now() - timestamp;
@@ -110,14 +109,14 @@ export const GuestbookPanel = ({
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.16 }}
             onClick={(event) => event.stopPropagation()}
-            className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-3xl border border-white/35 bg-sky-950/75 text-white shadow-2xl outline-none backdrop-blur-2xl sm:max-h-[80dvh]"
+            className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-y-auto overscroll-contain hud-surface guestbook-sheet outline-none sm:max-h-[80dvh]"
           >
-            <div className="flex shrink-0 items-center justify-between border-b border-white/20 px-4 py-3 sm:px-5">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#c4c9b4] px-4 py-3 sm:px-5">
               <div className="flex items-baseline gap-2">
-                <h2 id={titleId} className="text-lg font-bold drop-shadow">
+                <h2 id={titleId} className="text-lg">
                   마을 방명록
                 </h2>
-                <span className="text-xs tabular-nums text-white/80">
+                <span className="text-xs tabular-nums text-[#55654f]">
                   {notes.length}장
                 </span>
               </div>
@@ -125,7 +124,7 @@ export const GuestbookPanel = ({
                 type="button"
                 onClick={close}
                 aria-label="방명록 닫기"
-                className={`flex h-11 w-11 items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/25 ${focusStyle}`}
+                className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#edeedc] transition-colors hover:bg-[#dfe5ce] ${focusStyle}`}
               >
                 ✕
               </button>
@@ -138,7 +137,7 @@ export const GuestbookPanel = ({
                     type="checkbox"
                     checked={mineOnly}
                     onChange={(event) => onMineOnlyChange(event.target.checked)}
-                    className={`h-4 w-4 accent-orange-400 ${focusStyle}`}
+                    className={`h-4 w-4 accent-[#40634e] ${focusStyle}`}
                   />
                   내 쪽지만
                 </label>
@@ -146,21 +145,21 @@ export const GuestbookPanel = ({
               <button
                 type="button"
                 onClick={onRefresh}
-                className={`ml-auto min-h-11 rounded-lg px-2 underline decoration-white/45 underline-offset-4 disabled:opacity-50 ${focusStyle}`}
+                className={`ml-auto min-h-11 rounded-lg px-2 underline decoration-[#8b977e] underline-offset-4 disabled:opacity-50 ${focusStyle}`}
                 disabled={status === "loading"}
               >
                 새로고침
               </button>
             </div>
             {cachedAt !== null && (
-              <p className="shrink-0 px-4 pb-2 text-xs leading-relaxed text-white/80 sm:px-5">
+              <p className="shrink-0 px-4 pb-2 text-xs leading-relaxed text-[#55654f] sm:px-5">
                 {new Date(cachedAt).toLocaleString("ko-KR")}에 확인한 쪽지야.
               </p>
             )}
             {status === "error" && (
               <p
                 role="status"
-                className="shrink-0 px-4 pb-2 text-xs leading-relaxed text-orange-200 sm:px-5"
+                className="shrink-0 px-4 pb-2 text-xs leading-relaxed text-[#90462f] sm:px-5"
               >
                 최신 쪽지를 불러오지 못했어.{" "}
                 <button
@@ -175,7 +174,7 @@ export const GuestbookPanel = ({
             {deleteError && (
               <p
                 role="alert"
-                className="shrink-0 px-4 pb-2 text-xs leading-relaxed text-orange-200 sm:px-5"
+                className="shrink-0 px-4 pb-2 text-xs leading-relaxed text-[#90462f] sm:px-5"
               >
                 {deleteError}
               </p>
@@ -183,12 +182,12 @@ export const GuestbookPanel = ({
 
             <div className="flex min-h-24 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5">
               {status === "loading" && notes.length === 0 && (
-                <p className="py-6 text-center text-sm text-white/80">
+                <p className="py-6 text-center text-sm text-[#55654f]">
                   쪽지를 불러오는 중…
                 </p>
               )}
               {status === "ready" && notes.length === 0 && (
-                <p className="py-6 text-center text-sm leading-relaxed text-white/80">
+                <p className="py-6 text-center text-sm leading-relaxed text-[#55654f]">
                   {mineOnly
                     ? "아직 남긴 쪽지가 없어."
                     : "아직 아무도 쪽지를 걸지 않았어."}
@@ -201,7 +200,7 @@ export const GuestbookPanel = ({
               {notes.map((note) => (
                 <article
                   key={note.id}
-                  className="shrink-0 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 shadow-sm"
+                  className="shrink-0 rounded-md border border-[#d7d6bf] bg-[#fffdf4] px-4 py-3 shadow-sm"
                 >
                   <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span
@@ -212,7 +211,7 @@ export const GuestbookPanel = ({
                       }}
                     />
                     <span className="text-xs font-medium">{note.nickname}</span>
-                    <span className="text-[11px] text-white/80">
+                    <span className="text-[11px] text-[#55654f]">
                       {formatWhen(note.createdAt)}
                     </span>
                     {canWrite && note.authorId === userId && (
@@ -220,7 +219,7 @@ export const GuestbookPanel = ({
                         type="button"
                         onClick={() => onDelete(note.id)}
                         aria-label={`${note.nickname}의 쪽지 지우기`}
-                        className={`-my-2 ml-auto min-h-11 rounded-lg px-2 text-xs text-white/80 hover:text-white ${focusStyle}`}
+                        className={`-my-2 ml-auto min-h-11 rounded-lg px-2 text-xs text-[#55654f] hover:text-[#284637] ${focusStyle}`}
                       >
                         지우기
                       </button>
@@ -244,7 +243,7 @@ export const GuestbookPanel = ({
             </div>
 
             {canWrite ? (
-              <div className="flex shrink-0 flex-col gap-2 border-t border-white/20 px-4 py-3 sm:px-5">
+              <div className="flex shrink-0 flex-col gap-2 border-t border-[#c4c9b4] px-4 py-3 sm:px-5">
                 <textarea
                   value={draft}
                   onChange={(event) =>
@@ -256,12 +255,12 @@ export const GuestbookPanel = ({
                   placeholder="이 마을에 남기고 싶은 말을 적어봐"
                   rows={2}
                   maxLength={MAX_NOTE_LENGTH * 2}
-                  className={`w-full resize-none rounded-2xl border border-white/30 bg-white/10 px-4 py-3 text-base font-normal leading-relaxed text-white placeholder:text-white/60 disabled:opacity-60 sm:text-sm ${focusStyle}`}
+                  className={`w-full resize-none rounded-md border border-[#89977b] bg-[#fffdf4] px-4 py-3 text-base font-normal leading-relaxed text-[#284637] placeholder:text-[#596851] disabled:opacity-60 sm:text-sm ${focusStyle}`}
                 />
                 {writeError && (
                   <p
                     role="alert"
-                    className="text-xs leading-relaxed text-orange-200"
+                    className="text-xs leading-relaxed text-[#90462f]"
                   >
                     {writeError}
                   </p>
@@ -271,34 +270,34 @@ export const GuestbookPanel = ({
                     id={countId}
                     className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
                   >
-                    <span className="tabular-nums text-white/80">
+                    <span className="tabular-nums text-[#55654f]">
                       {textLength(trimmed)}/{MAX_NOTE_LENGTH}
                     </span>
                     <span
                       className={
-                        canAfford ? "text-white/80" : "text-orange-200"
+                        canAfford ? "text-[#55654f]" : "text-[#90462f]"
                       }
                     >
-                      🎋 {NOTE_COST}개 필요 · 보유 {bambooCount}
+                      대나무 {NOTE_COST}개 필요 · 보유 {bambooCount}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={handleSubmit}
                     disabled={!canSubmit}
-                    className={`min-h-11 flex-none rounded-full bg-orange-400 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-500/25 transition-colors hover:bg-orange-300 disabled:cursor-not-allowed disabled:opacity-50 ${focusStyle}`}
+                    className={`min-h-11 flex-none rounded-md bg-[#31523f] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#3c6049] disabled:cursor-not-allowed disabled:opacity-50 ${focusStyle}`}
                   >
                     {isSubmitting ? "거는 중…" : "쪽지 걸기"}
                   </button>
                 </div>
                 {!canAfford && (
-                  <p className="text-xs leading-relaxed text-white/80">
+                  <p className="text-xs leading-relaxed text-[#55654f]">
                     대나무 숲에서 죽순을 모아오면 쪽지를 더 걸 수 있어.
                   </p>
                 )}
               </div>
             ) : (
-              <p className="shrink-0 border-t border-white/20 px-4 py-3 text-xs leading-relaxed text-white/80 sm:px-5">
+              <p className="shrink-0 border-t border-[#c4c9b4] px-4 py-3 text-xs leading-relaxed text-[#55654f] sm:px-5">
                 지금은 쪽지를 읽을 수 있어. 온라인으로 연결되면 흔적을 남길 수
                 있어.
               </p>

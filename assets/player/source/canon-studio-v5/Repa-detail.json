@@ -1,0 +1,29 @@
+{
+  "character": "Repa",
+  "morphs": [
+    "BrowUp",
+    "Smile",
+    "MouthRound",
+    "JawOpen",
+    "Blink.L",
+    "Blink.R"
+  ],
+  "sourceV4": "d01c1b3004cc44afa2fa035b0e62be0ae3c5e5475f2bc73270c4dbb07951a543",
+  "nativeBlendSHA256": "f6e528c31c0b948e4a27edd790e959cc0aef8de9437a7189a641a157c56b8ff4",
+  "cheekLocksPerSide": 4,
+  "coatVerticesChanged": 514,
+  "headVerticesChanged": 3411,
+  "tangentFallbacks": 0,
+  "glbSHA256": "f76ed775b204d7ba7630b19646b619510c70882112afe149973018b892635397",
+  "embeddedFacialPerformances": [
+    "RepaDance",
+    "RepaIdle",
+    "RepaJump",
+    "RepaRun",
+    "RepaSit",
+    "RepaSitDown",
+    "RepaStandUp",
+    "RepaWalk",
+    "RepaWave"
+  ]
+}

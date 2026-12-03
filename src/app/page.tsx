@@ -1,23 +1,22 @@
 "use client";
 
-import { KeyboardControls, KeyboardControlsEntry } from "@react-three/drei";
+import { KeyboardControls } from "@react-three/drei";
 import { AnimatePresence } from "framer-motion";
 import { useCallback, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 
-import { Controls } from "@/domain/player";
+import { PLAYER_KEYBOARD_MAP } from "@/constants/playerControls";
+import { NicknameOverlay } from "@/components/ui/NicknameOverlay";
 import { VillageHeader } from "@/components/ui/VillageHeader";
 import { useVillageSession } from "@/hooks/useVillageSession";
 import { useGuestbook } from "@/hooks/useGuestbook";
 import { useDayNightCycle } from "@/hooks/useDayNightCycle";
 import { useViewportHeight } from "@/hooks/useViewportHeight";
+import { useVillageInputHints } from "@/hooks/useVillageInputHints";
 import { useGuestbookStore } from "@/stores/guestbookStore";
 import { GUESTBOOK_PLACE_ID } from "@/domain/world";
 import { audio } from "@/lib/audio";
-import {
-  WorldErrorBoundary,
-  WorldFallback,
-} from "@/components/ui/WorldFallback";
+import { WorldErrorBoundary } from "@/components/ui/WorldFallback";
 import { GraphicsSettings } from "@/components/ui/GraphicsSettings";
 
 // 3D 장면과 HUD는 클라이언트에서 불러온다.
@@ -39,14 +38,6 @@ const World = dynamic(
 const LoadingScreen = dynamic(
   () =>
     import("@/components/ui/LoadingScreen").then((mod) => mod.LoadingScreen),
-  { ssr: false },
-);
-
-const NicknameOverlay = dynamic(
-  () =>
-    import("@/components/ui/NicknameOverlay").then(
-      (mod) => mod.NicknameOverlay,
-    ),
   { ssr: false },
 );
 
@@ -96,25 +87,13 @@ const GuestbookPanel = dynamic(
   { ssr: false },
 );
 
-const keyboardMap: KeyboardControlsEntry<Controls>[] = [
-  { name: Controls.forward, keys: ["ArrowUp", "KeyW"] },
-  { name: Controls.backward, keys: ["ArrowDown", "KeyS"] },
-  { name: Controls.left, keys: ["ArrowLeft", "KeyA"] },
-  { name: Controls.right, keys: ["ArrowRight", "KeyD"] },
-  { name: Controls.run, keys: ["ShiftLeft", "ShiftRight"] },
-  { name: Controls.jump, keys: ["Space"] },
-  { name: Controls.interact, keys: ["KeyE"] },
-  { name: Controls.emoteWave, keys: ["Digit1"] },
-  { name: Controls.emoteDance, keys: ["Digit2"] },
-];
-
 export default function Home() {
   const isNight = useDayNightCycle();
 
   useViewportHeight();
 
   return (
-    <KeyboardControls map={keyboardMap}>
+    <KeyboardControls map={PLAYER_KEYBOARD_MAP}>
       <HomeContent isNight={isNight} />
     </KeyboardControls>
   );
@@ -131,7 +110,6 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   const {
     worldSession,
     savedNickname,
-    isReady: isWorldReady,
     isEntering,
     entryError,
     enterWorld,
@@ -142,9 +120,11 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
     guestbookRevision,
     getPlayerData,
     broadcastMove,
+    broadcastGreeting,
     broadcastChat,
     broadcastGuestbook,
   } = useVillageSession();
+  useVillageInputHints(worldSession !== null);
 
   const { authenticated, canWriteNotes, canChat } = capabilities;
   const handleWorldReady = useCallback(() => setIsAssetsReady(true), []);
@@ -181,9 +161,6 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   const inputLocked =
     !isAssetsReady || isChatFocused || isGuestbookOpen || sceneUnavailable;
 
-  // 에셋 로딩 중에도 닉네임을 정할 수 있다.
-  const showNicknameOverlay = isWorldReady && worldSession === null;
-
   return (
     <main className="w-full h-full relative overflow-hidden bg-[#fdfaf6]">
       {worldSession !== null && !sceneUnavailable && (
@@ -191,7 +168,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
       )}
 
       <AnimatePresence>
-        {showNicknameOverlay && (
+        {worldSession === null && (
           <NicknameOverlay
             initialNickname={savedNickname}
             isSubmitting={isEntering}
@@ -216,6 +193,8 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
             onSendMessage={broadcastChat}
             onFocusChange={setIsChatFocused}
             readOnly={!canChat}
+            aboveLoader={canChat && !isAssetsReady && !sceneUnavailable}
+            connectionHint={isEntering || connectionStatus === "connecting" ? "마을에 연결하는 중이야." : "지금은 오프라인이야. 설정에서 연결 상태를 확인해."}
           />
           <InteractionPrompt />
           <EmoteBar />
@@ -254,25 +233,33 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
       )}
 
       {sceneUnavailable && (
-        <WorldFallback onRetry={() => window.location.reload()} />
+        <div role="status" className="absolute inset-x-0 top-1/3 z-[60] mx-auto w-fit max-w-[90%] rounded-2xl bg-[#fdfaf6] px-5 py-3 text-center text-sm text-[#493b32] shadow-md">
+          그래픽 화면을 복구하는 중이야.
+          <button type="button" onClick={() => window.location.reload()} className="ml-3 min-h-11 underline">
+            다시 열기
+          </button>
+        </div>
       )}
-      <WorldErrorBoundary>
+      {worldSession !== null && <WorldErrorBoundary>
         <Scene
           isNight={isNight}
-          onUnavailable={() => setSceneUnavailable(true)}
+          contextLost={sceneUnavailable}
+          onContextLostChange={setSceneUnavailable}
         >
           <World
             onReady={handleWorldReady}
+            entryReady={isAssetsReady}
             isNight={isNight}
             nickname={worldSession?.nickname ?? null}
             inputLocked={inputLocked}
             remotePlayerIds={remotePlayerIds}
             getPlayerData={getPlayerData}
             broadcastMove={broadcastMove}
+            broadcastGreeting={broadcastGreeting}
             myId={worldSession?.userId ?? ""}
           />
         </Scene>
-      </WorldErrorBoundary>
+      </WorldErrorBoundary>}
     </main>
   );
 };

@@ -1,38 +1,21 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
-
-export const jua = localFont({
-  src: "../../public/fonts/Jua-Regular.ttf",
-  variable: "--font-jua",
-  display: "swap",
-  weight: "400",
-});
+import { VILLAGE_NAME } from "@/constants/villageBrand";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://lessor-panda-village.vercel.app"),
-  title: "래서판다 빌리지",
-  description:
-    "닉네임을 정하고 산책하며 다른 방문자가 남긴 쪽지를 읽는 작은 3D 마을.",
-  icons: {
-    icon: "/images/red_panda_icon.png",
-    apple: "/images/red_panda_icon.png",
-  },
+  title: VILLAGE_NAME,
+  description: "레파와 레미가 지내는 강가 마을. 이름을 정하고 산책하며 둘을 만나는 3D 웹 게임.",
   openGraph: {
-    title: "래서판다 빌리지",
-    description: "브라우저에서 산책하고 쪽지를 남기는 작은 3D 마을",
-    url: "https://lessor-panda-village.vercel.app",
-    siteName: "래서판다 빌리지",
-    images: [
-      {
-        url: "/images/red_panda_icon.png",
-        width: 800,
-        height: 600,
-      },
-    ],
+    title: VILLAGE_NAME,
+    siteName: VILLAGE_NAME,
+    description: "레파와 레미가 지내는 강가 마을에서의 산책.",
+    url: "/",
+    images: [{ url: "/images/village/share.jpg", width: 1200, height: 630, alt: "레파빌리지의 레파와 레미" }],
     locale: "ko_KR",
     type: "website",
   },
+  twitter: { card: "summary_large_image", title: VILLAGE_NAME, images: ["/images/village/share.jpg"] },
 };
 
 export default function RootLayout({
@@ -41,8 +24,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className={`${jua.variable} h-full antialiased`}>
-      <body className={`min-h-full flex flex-col`}>{children}</body>
+    <html lang="ko" className="h-full antialiased">
+      <body className="flex flex-col">{children}</body>
     </html>
   );
 }

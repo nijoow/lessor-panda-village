@@ -1,4 +1,5 @@
 import { textLength } from "@/domain/text";
+import { createUuid } from "@/utils/uuid";
 import {
   MAX_NOTE_LENGTH,
   NOTE_PAGE_SIZE,
@@ -196,7 +197,7 @@ export class GuestbookSession {
     }
     this.update({ isSubmitting: true, writeError: null });
     if (!this.pending || this.pending.body !== body)
-      this.pending = { id: crypto.randomUUID(), body, userId, placeId };
+      this.pending = { id: createUuid(), body, userId, placeId };
     try {
       const note = await this.ports.repository.create(this.pending);
       if (!this.active) return false;

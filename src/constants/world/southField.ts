@@ -15,7 +15,7 @@ export const SOUTH_FIELD: ZoneLayout = {
   trees: [
     // 서쪽 가장자리
     { x: -12, z: 21, scale: 1.2, radius: 0.8, variant: "round" },
-    { x: -14, z: 27, scale: 1.0, radius: 0.6, variant: "cherry" },
+    { x: -14, z: 38.5, scale: 1.0, radius: 0.6, variant: "cherry" },
     { x: -12, z: 34, scale: 1.3, radius: 0.85, variant: "round" },
     // 남쪽 가장자리
     { x: -6, z: 37, scale: 1.1, radius: 0.7, variant: "round" },
@@ -48,21 +48,21 @@ export const SOUTH_FIELD: ZoneLayout = {
     { pos: [-5, 0, 22], color: "#f9ca24" },
     { pos: [-2, 0, 25], color: "#a78bfa" },
     { pos: [-7, 0, 28], color: "#ff99cc" },
-    { pos: [-10, 0, 31], color: "#ffb347" },
+    { pos: [-9.8, 0, 30.1], color: "#ffb347" },
     { pos: [-3, 0, 35], color: "#ff6b8a" },
     { pos: [1, 0, 33], color: "#f9ca24" },
     { pos: [5, 0, 30], color: "#ff99cc" },
     { pos: [4, 0, 24], color: "#a78bfa" },
     { pos: [1, 0, 21], color: "#ffb347" },
     { pos: [6, 0, 20], color: "#ff6b8a" },
-    { pos: [9, 0, 23], color: "#a78bfa" },
+    { pos: [8.1, 0, 23], color: "#a78bfa" },
     { pos: [13, 0, 25], color: "#f9ca24" },
     { pos: [14, 0, 29], color: "#ff99cc" },
     { pos: [10, 0, 32], color: "#ffb347" },
     { pos: [7, 0, 35], color: "#ff6b8a" },
     { pos: [12, 0, 34], color: "#a78bfa" },
     { pos: [-13, 0, 24], color: "#f9ca24" },
-    { pos: [-14, 0, 31], color: "#ff99cc" },
+    { pos: [-13.6, 0, 32.4], color: "#ff99cc" },
     { pos: [-9, 0, 36], color: "#ffb347" },
   ],
 

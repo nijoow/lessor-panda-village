@@ -1,0 +1,32 @@
+{
+  "source": "Repa.blend",
+  "hero": {
+    "path": "public/models/player/canon-portrait-v2/Repa.glb",
+    "triangles": 41136,
+    "bytes": 4498932,
+    "baseColor": 2048,
+    "normal": 1024,
+    "roughnessMetalness": 1024
+  },
+  "distance": {
+    "path": "public/models/player/canon-portrait-v2/distance/Repa.glb",
+    "triangles": 30626,
+    "bytes": 2936880,
+    "baseColor": 1024,
+    "normal": 512,
+    "roughnessMetalness": 512
+  },
+  "facialControls": [
+    "BrowUp",
+    "Smile",
+    "MouthRound",
+    "JawOpen",
+    "Blink.L",
+    "Blink.R"
+  ],
+  "skeletonBones": 29,
+  "sharedMaterial": 1,
+  "drawPrimitives": 2,
+  "animationFPS": 100,
+  "activeGameDefault": false
+}

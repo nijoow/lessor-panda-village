@@ -14,7 +14,7 @@ export const SCENERY_CULL_MARGIN = 6;
 /** 카메라가 이만큼 움직였을 때만 정적 인스턴스 목록을 다시 압축한다. */
 export const SCENERY_CULL_UPDATE_DISTANCE = 2;
 
-export type GraphicsQuality = "low" | "medium" | "high";
+export type GraphicsQuality = keyof typeof GRAPHICS_PRESETS;
 export type GraphicsMode = "auto" | GraphicsQuality;
 
 export const GRAPHICS_PRESETS = {
@@ -49,3 +49,14 @@ export const GRAPHICS_PRESETS = {
     remoteAnimationFps: 30,
   },
 } as const;
+
+export const GRAPHICS_MODE_LABELS = {
+  auto: "자동",
+  low: "낮음",
+  medium: "보통",
+  high: "높음",
+} satisfies Record<GraphicsMode, string>;
+
+export function isGraphicsMode(value: unknown): value is GraphicsMode {
+  return typeof value === "string" && Object.hasOwn(GRAPHICS_MODE_LABELS, value);
+}

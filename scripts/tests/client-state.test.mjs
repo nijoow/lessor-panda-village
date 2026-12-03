@@ -177,6 +177,7 @@ test("failed reload after confirmed deletion retains the corrected cache", async
 
 function remotePlayerHarness() {
   const frames = [];
+  const { ACTIVE_PLAYER_MODEL } = loadSource("src/domain/player/modelProfile.ts");
   const { RemotePlayer } = loadSource("src/components/world/RemotePlayer.tsx", {
     three: THREE,
     react: {
@@ -189,7 +190,9 @@ function remotePlayerHarness() {
     "@react-three/fiber": { useFrame: (fn) => frames.push(fn) },
     "@/utils/math": loadSource("src/utils/math.ts"),
     "./PandaModel": {
-      usePandaModel: () => ({ nodes: {}, materials: {}, playAction() {} }),
+      usePandaModel: () => ({
+        nodes: {}, materials: {}, profile: ACTIVE_PLAYER_MODEL, scene: new THREE.Group(), playAction() {},
+      }),
       PandaBody() {},
       PandaNameTag() {},
     },
@@ -197,7 +200,7 @@ function remotePlayerHarness() {
   let data = { x: -5, y: 0, z: 0, ry: 0, anim: "idle", nickname: "밤톨" };
   const tree = RemotePlayer({ id: "peer", getPlayerData: () => data });
   const group = (tree.props.ref.current = new THREE.Group());
-  tree.props.children[1].props.ref.current = new THREE.Group();
+  tree.props.children.find(child => child.type === "group").props.ref.current = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
   camera.position.set(0, 10, 20);
   camera.lookAt(0, 0, 0);

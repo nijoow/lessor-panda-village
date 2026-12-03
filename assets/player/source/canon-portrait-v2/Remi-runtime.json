@@ -1,0 +1,32 @@
+{
+  "source": "Remi.blend",
+  "hero": {
+    "path": "public/models/player/canon-portrait-v2/Remi.glb",
+    "triangles": 52448,
+    "bytes": 5500848,
+    "baseColor": 2048,
+    "normal": 1024,
+    "roughnessMetalness": 1024
+  },
+  "distance": {
+    "path": "public/models/player/canon-portrait-v2/distance/Remi.glb",
+    "triangles": 40660,
+    "bytes": 3968460,
+    "baseColor": 1024,
+    "normal": 512,
+    "roughnessMetalness": 512
+  },
+  "facialControls": [
+    "BrowUp",
+    "Smile",
+    "MouthRound",
+    "JawOpen",
+    "Blink.L",
+    "Blink.R"
+  ],
+  "skeletonBones": 30,
+  "sharedMaterial": 1,
+  "drawPrimitives": 2,
+  "animationFPS": 100,
+  "activeGameDefault": false
+}

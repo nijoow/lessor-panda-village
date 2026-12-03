@@ -1,6 +1,8 @@
 "use client";
 
 import assets from "@/constants/assets.json";
+import type { HousePlacement } from "@/constants/world/types";
+import { clayRoof } from "./environment/clayRoof";
 
 import { useGLTF } from "@react-three/drei";
 import { useCameraOccluder } from "@/hooks/useCameraOccluder";
@@ -9,12 +11,14 @@ interface Props {
   position?: [number, number, number];
   rotation?: [number, number, number];
   scale?: number;
+  roof?: HousePlacement["roof"];
 }
 
 export const House = ({
   position = [0, 0, 0],
   rotation = [0, 0, 0],
   scale = 1,
+  roof,
 }: Props) => {
   const { scene } = useGLTF(assets.scenery.house.url);
 
@@ -24,6 +28,7 @@ export const House = ({
   const model = useCameraOccluder(
     scene,
     `${position.join(",")}:${rotation.join(",")}:${scale}`,
+    roof === "terracotta" ? clayRoof : undefined,
   );
 
   return (

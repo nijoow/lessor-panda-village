@@ -1,15 +1,18 @@
-"use client";
+'use client';
 
-import assets from "@/constants/assets.json";
+import assets from '@/constants/assets.json';
 
-import { useGLTF } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef, memo, useState } from "react";
-import * as THREE from "three";
-import { PlayerState } from "@/types/multiplayer";
-import { frameLerp, lerpAngle } from "@/utils/math";
-import { usePandaModel, PandaBody, PandaNameTag } from "./PandaModel";
-import { getFogFar, fogSphereVisible } from "@/lib/rendering/culling";
+import { useGLTF } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef, memo, useState, type ComponentProps } from 'react';
+import * as THREE from 'three';
+import { PlayerState } from '@/types/multiplayer';
+import { frameLerp, lerpAngle } from '@/utils/math';
+import { PLAYER_ANIM } from '@/constants/playerAnimations';
+import { VisitorSatchel, setVisitorSatchelDetail } from './VisitorSatchel';
+import { bindRemoteVisitorLod } from '@/lib/player/remoteVisitorLod';
+import { usePandaModel, PandaBody, PandaNameTag } from './PandaModel';
+import { getFogFar, fogSphereVisible } from '@/lib/rendering/culling';
 
 interface Props {
   id: string;
@@ -18,7 +21,7 @@ interface Props {
 
 const MAX_DELTA = 0.1;
 
-const RemotePlayerInner = ({ id, getPlayerData }: Props) => {
+function LegacyRemoteBody(props: ComponentProps<typeof PandaBody>) {
   const medium = useGLTF(assets.player.urls.lodMedium);
   const far = useGLTF(assets.player.urls.lodFar);
   const lodGeometries = useMemo(() => {
@@ -28,12 +31,21 @@ const RemotePlayerInner = ({ id, getPlayerData }: Props) => {
       ? ([midMesh.geometry, farMesh.geometry] as const)
       : undefined;
   }, [medium.nodes, far.nodes]);
+  return <PandaBody {...props} lodGeometries={lodGeometries} />;
+}
+
+const RemotePlayerInner = ({ id, getPlayerData }: Props) => {
   const groupRef = useRef<THREE.Group>(null!);
   // 닉네임은 useState로 관리 (변경 빈도가 매우 낮으므로 안전)
-  const [nickname, setNickname] = useState<string>("Loading...");
+  const [nickname, setNickname] = useState('');
 
   // 모델 로딩 및 애니메이션 제어 (Player와 공유)
-  const { nodes, materials, playAction } = usePandaModel(groupRef, true);
+  const model = usePandaModel(groupRef, true);
+  const { nodes, materials, playAction, scene, profile } = model;
+  const lods = profile.remoteLods;
+  const body = lods && nodes[lods.meshName];
+  const updateDetail = useMemo(() => bindRemoteVisitorLod(body, lods), [body, lods]);
+  const satchel = useRef<THREE.Mesh>(null);
 
   const nameTagRef = useRef<THREE.Group>(null!);
   const depthPoint = useRef(new THREE.Vector3());
@@ -92,23 +104,29 @@ const RemotePlayerInner = ({ id, getPlayerData }: Props) => {
         t,
       );
     }
-    groupRef.current.updateMatrixWorld();
-    nameTagRef.current.visible =
-      state.camera.position.distanceToSquared(groupRef.current.position) <
-      55 * 55;
+    const distanceSquared = state.camera.position.distanceToSquared(groupRef.current.position);
+    nameTagRef.current.visible = distanceSquared < 55 * 55;
+    if (updateDetail) {
+      const detail = updateDetail(distanceSquared);
+      if (satchel.current) setVisitorSatchelDetail(satchel.current, detail);
+    }
 
     // 애니메이션 동기화
     if (data.anim) playAction(data.anim);
   });
 
+  const Body = profile.renderer === "legacy" ? LegacyRemoteBody : PandaBody;
   return (
     <group ref={groupRef} dispose={null}>
-      <PandaBody
+      <Body
         nodes={nodes}
         materials={materials}
+        scene={scene}
+        profile={profile}
+        action={model.getCurrentAction?.() ?? PLAYER_ANIM.IDLE}
         fakeShadow
-        lodGeometries={lodGeometries}
       />
+      <VisitorSatchel scene={model.scene} meshRef={satchel} />
       <group ref={nameTagRef}>
         <PandaNameTag id={id} nickname={nickname} />
       </group>

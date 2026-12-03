@@ -3,9 +3,12 @@
 import { create } from "zustand";
 import {
   GRAPHICS_PRESETS,
+  isGraphicsMode,
   type GraphicsMode,
   type GraphicsQuality,
 } from "@/constants/rendering";
+
+const STORAGE_KEY = "panda-graphics-v1";
 
 export interface GraphicsMetrics {
   frameMs: number;
@@ -26,6 +29,7 @@ interface GraphicsState {
   dpr: number;
   metrics: GraphicsMetrics;
   setMode: (mode: GraphicsMode) => void;
+  restoreMode: () => void;
   setAutomaticQuality: (quality: GraphicsQuality, dpr?: number) => void;
   reportMetrics: (metrics: GraphicsMetrics) => void;
 }
@@ -50,9 +54,17 @@ export const useGraphicsStore = create<GraphicsState>((set, get) => ({
     const quality = mode === "auto" ? "low" : mode;
     set({ mode, quality, dpr: GRAPHICS_PRESETS[quality].dpr });
     try {
-      localStorage.setItem("panda-graphics-v1", mode);
+      localStorage.setItem(STORAGE_KEY, mode);
     } catch {
       /* Private browsing may disable storage. */
+    }
+  },
+  restoreMode: () => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (isGraphicsMode(stored)) get().setMode(stored);
+    } catch {
+      /* Storage is optional; retain the current quality when it is unavailable. */
     }
   },
   setAutomaticQuality: (quality, dpr = GRAPHICS_PRESETS[quality].dpr) => {

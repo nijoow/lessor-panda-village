@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGraphicsStore } from "@/stores/graphicsStore";
-import type { GraphicsMode } from "@/constants/rendering";
 
 import { FrameQualityMonitor } from "@/domain/rendering/FrameQualityMonitor";
 
@@ -13,17 +12,14 @@ export function useGraphicsMonitor() {
   const quality = useGraphicsStore((state) => state.quality);
   const dpr = useGraphicsStore((state) => state.dpr);
   const getThree = useThree((state) => state.get);
+  const resetMeasurements = useCallback((warmup?: number) => {
+    monitor.current.reset(warmup);
+    useGraphicsStore.getState().reportMetrics(useGraphicsStore.getInitialState().metrics);
+  }, []);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("panda-graphics-v1");
-      if (["auto", "low", "medium", "high"].includes(stored ?? "")) {
-        useGraphicsStore.getState().setMode(stored as GraphicsMode);
-      }
-    } catch {
-      /* Storage is optional. */
-    }
-    // Read-only diagnostics for repeatable browser captures, hidden from the HUD.
+    useGraphicsStore.getState().restoreMode();
+    // Keep the read-only capture API in sync with the in-game settings panel.
     const diagnostics = () => {
       const { mode, quality, dpr, metrics } = useGraphicsStore.getState();
       return { mode, quality, dpr, ...metrics };
@@ -32,17 +28,18 @@ export function useGraphicsMonitor() {
       __PANDA_GRAPHICS__?: typeof diagnostics;
     };
     target.__PANDA_GRAPHICS__ = diagnostics;
-    const onVisibility = () => monitor.current.reset();
+    const onVisibility = () => resetMeasurements();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       delete target.__PANDA_GRAPHICS__;
+      resetMeasurements();
     };
-  }, []);
+  }, [resetMeasurements]);
 
   useEffect(() => {
-    monitor.current.reset(5);
-  }, [mode, quality, dpr]);
+    resetMeasurements(5);
+  }, [mode, quality, dpr, resetMeasurements]);
   useEffect(() => {
     // Keep counters across all scene/composer passes until the next frame.
     const { gl } = getThree();

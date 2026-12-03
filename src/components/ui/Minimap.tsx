@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   GRASS_PATCHES,
   DIRT_PATCHES,
-  COLLISION_PONDS,
+  COLLISION_PONDS, RIVER_STRIPS,
   HOUSES,
   TREES,
   BAMBOO,
@@ -14,6 +14,7 @@ import {
   WORLD_SIZE,
   NOTICE_BOARDS,
 } from "@/constants/world";
+import { VillageGlyph } from "./VillageGlyph";
 import { worldFrameState } from "@/runtime/worldFrameState";
 import { useMoveTargetStore } from "@/stores/moveTargetStore";
 
@@ -34,7 +35,7 @@ const drawBackground = () => {
   c.height = MAP_H;
   const ctx = c.getContext("2d")!;
 
-  ctx.fillStyle = "#7cb956";
+  ctx.fillStyle = "#c0cf93";
   ctx.fillRect(0, 0, MAP_W, MAP_H);
 
   for (const g of GRASS_PATCHES) {
@@ -56,11 +57,15 @@ const drawBackground = () => {
     ctx.fill();
   }
 
-  // 물 (연못 + 강 샘플 원)
-  ctx.fillStyle = "#4fa8cf";
-  for (const p of COLLISION_PONDS) {
+  // 물가 윤곽
+  ctx.fillStyle = "#80b7bb";
+  for (const strip of [...COLLISION_PONDS, ...RIVER_STRIPS]) {
     ctx.beginPath();
-    ctx.arc(toMapX(p.x), toMapZ(p.z), Math.max(1.5, toMapLen(p.radius)), 0, 7);
+    strip.corners.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(toMapX(p.x), toMapZ(p.z));
+      else ctx.lineTo(toMapX(p.x), toMapZ(p.z));
+    });
+    ctx.closePath();
     ctx.fill();
   }
 
@@ -141,17 +146,32 @@ const drawBackground = () => {
   return c;
 };
 
-/** 좌상단 실시간 미니맵 — 존 데이터에서 자동 생성 */
+const MAP_PREFERENCE = "panda-village:minimap-open";
+
+function initialMapOpen() {
+  if (typeof window === "undefined") return false;
+  try {
+    const saved = window.localStorage.getItem(MAP_PREFERENCE);
+    if (saved === "open" || saved === "closed") return saved === "open";
+  } catch {
+    // Private browsing can still use the map during this visit.
+  }
+  return !window.matchMedia("(max-width: 650px)").matches;
+}
+
+/** 월드 배치와 방문객 위치를 표시하는 미니맵. */
 export const Minimap = () => {
+  const [open, setOpen] = useState(initialMapOpen);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const backgroundRef = useRef<HTMLCanvasElement | null>(null);
   const requestMove = useMoveTargetStore((state) => state.requestMove);
   const board = NOTICE_BOARDS[0];
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!open || !canvas) return;
     const ctx = canvas.getContext("2d")!;
-    const bg = drawBackground();
+    const bg = (backgroundRef.current ??= drawBackground());
     const playerPos = worldFrameState.player;
     let raf = 0;
     let lastFrame = -Infinity;
@@ -167,7 +187,7 @@ export const Minimap = () => {
       ctx.translate(toMapX(playerPos.x), toMapZ(playerPos.z));
       // 월드 +z(ry=0 방향)가 맵에서는 아래쪽
       ctx.rotate(Math.PI - playerPos.ry);
-      ctx.fillStyle = "#ff5252";
+      ctx.fillStyle = "#bd4828";
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -182,39 +202,54 @@ export const Minimap = () => {
     };
     raf = requestAnimationFrame(render);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [open]);
 
   return (
     <div
-      className="pointer-events-none absolute left-4 top-[164px] z-40 w-[126px] sm:w-[162px] lg:top-4"
-      style={{ fontFamily: "var(--font-jua), sans-serif" }}
+      className="hud-surface minimap-dock"
     >
-      <div className="glass-card rounded-2xl p-1.5 border-white/25 shadow-xl">
-        <canvas
-          ref={canvasRef}
-          width={MAP_W}
-          height={MAP_H}
-          role="img"
-          aria-label="마을 지도. 빨간 화살표는 내 위치, 표지판은 방명록 게시판이야."
-          className="block h-auto w-[112px] rounded-xl sm:w-[148px]"
-        />
+      <button type="button" className="map-toggle" aria-expanded={open} aria-controls="village-map"
+        aria-label={open ? "마을 지도 접기" : "마을 지도 펼치기"}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          try {
+            window.localStorage.setItem(MAP_PREFERENCE, next ? "open" : "closed");
+          } catch {
+            // Keep the current visit's choice if storage is unavailable.
+          }
+        }}>
+        <VillageGlyph name="map" /> 지도
+        <span aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
+      <div id="village-map" hidden={!open}>
+        <div className="px-1">
+          <canvas
+            ref={canvasRef}
+            width={MAP_W}
+            height={MAP_H}
+            role="img"
+            aria-label="마을 지도. 빨간 화살표는 내 위치, 표지판은 방명록 게시판이야."
+            className="block h-auto w-full rounded-sm"
+          />
+        </div>
+        {board && (
+          <button
+            type="button"
+            onClick={() => {
+              // 게시판 앞쪽, 충돌 상자 바깥이면서 상호작용 범위 안쪽.
+              const distance = board.range * 0.75;
+              requestMove(
+                board.x + Math.sin(board.rotation) * distance,
+                board.z + Math.cos(board.rotation) * distance,
+              );
+            }}
+            className="minimap-link"
+          >
+            게시판으로 이동
+          </button>
+        )}
       </div>
-      {board && (
-        <button
-          type="button"
-          onClick={() => {
-            // 게시판 앞쪽, 충돌 상자 바깥이면서 상호작용 범위 안쪽.
-            const distance = board.range * 0.75;
-            requestMove(
-              board.x + Math.sin(board.rotation) * distance,
-              board.z + Math.cos(board.rotation) * distance,
-            );
-          }}
-          className="glass-card pointer-events-auto mt-2 min-h-11 w-full rounded-xl px-2 text-xs font-bold text-sky-950 hover:bg-white/40 focus-visible:outline-2 focus-visible:outline-orange-400"
-        >
-          게시판으로 가기 ↗
-        </button>
-      )}
     </div>
   );
 };

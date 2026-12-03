@@ -2,7 +2,7 @@
 
 import { Html } from "@react-three/drei";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useChatStore } from "@/stores/chatStore";
 
 interface Props {
@@ -18,6 +18,7 @@ export const ChatBubble = ({ playerId }: Props) => {
   const timestamp = lastMsg?.timestamp ?? 0;
 
   const [visible, setVisible] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!message) return;
@@ -42,27 +43,20 @@ export const ChatBubble = ({ playerId }: Props) => {
     <Html
       position={[0, 0.8, 0.6]}
       center
-      distanceFactor={10}
+      distanceFactor={13}
       pointerEvents="none"
-      zIndexRange={[0, 10]}
+      zIndexRange={[18, 11]}
     >
       <AnimatePresence>
         {visible && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.8 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.2 } }}
-            className="flex flex-col items-center"
+            initial={reducedMotion ? false : { opacity: 0, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reducedMotion ? 0 : 0.16 }}
+            className="visitor-speech"
           >
-            {/* Bubble Container */}
-            <div className="relative px-5 py-3 bg-white/95 rounded-[24px] shadow-lg border border-white/60 w-max max-w-[280px] min-w-[80px]">
-              <p className="text-sky-900 text-2xl font-bold leading-normal text-center whitespace-pre-wrap break-words">
-                {message}
-              </p>
-
-              {/* Tail Arrow */}
-              <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-0 h-0 border-l-8 border-l-transparent border-r-8 border-r-transparent border-t-8 border-t-white/95" />
-            </div>
+            {message}
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,3 +1,7 @@
+import { preferredGreeting, readGreeting, type Greeting } from "@/domain/residents";
+import { RESIDENT_IDS, type ResidentId } from "@/constants/world/residents";
+import { RIVER_GATE } from "@/constants/world/riverWalk";
+import { createUuid } from "@/utils/uuid";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ClientDatabase } from "@/types/clientDatabase";
 import type {
@@ -25,6 +29,14 @@ interface ChatPort {
   addMessage(message: ChatMessage): void;
   removePlayer(id: string): void;
   reset(): void;
+  greeting?(event: Greeting): void;
+}
+const CHAT_REPLAY_MS = 3000;
+interface RecentChat {
+  sentAt: number;
+  nickname: string;
+  message: string;
+  waiting: Set<string>;
 }
 interface Context {
   root: RealtimeChannel | null;
@@ -35,6 +47,9 @@ interface Context {
   heartbeat: ReturnType<typeof setInterval> | null;
   peers: Map<string, RealtimeChannel>;
   lastChatAt: Map<string, number>;
+  visit: string;
+  recentChats: RecentChat[];
+  lastStateReply: number;
 }
 
 /** Owns channel/auth/heartbeat lifetimes. React only observes UI-sized changes. */
@@ -47,11 +62,10 @@ export class WorldTransport {
   private listeners = new Set<() => void>();
   private players = new Map<string, PlayerState>();
   private context: Context | null = null;
+  private greetings: Partial<Record<ResidentId, Greeting>> = {};
   private latestPose: PlayerPose = {
-    x: 0,
+    ...RIVER_GATE,
     y: 0,
-    z: 0,
-    ry: 0,
     anim: PLAYER_ANIM.IDLE,
   };
 
@@ -64,6 +78,7 @@ export class WorldTransport {
     } | null,
     private readonly chat: ChatPort,
     private readonly now = Date.now,
+    private readonly sceneNow = now,
   ) {}
 
   getSnapshot = () => this.snapshot;
@@ -124,6 +139,9 @@ export class WorldTransport {
       heartbeat: null,
       peers: new Map(),
       lastChatAt: new Map(),
+      visit: "",
+      recentChats: [],
+      lastStateReply: -Infinity,
     };
     this.context = context;
     this.update({ connectionStatus: "connecting" });
@@ -170,7 +188,25 @@ export class WorldTransport {
     });
     context.root
       .on("presence", { event: "sync" }, () => {
-        if (this.current(context) && context.rootReady) this.syncPeers(context);
+        if (this.current(context) && this.snapshot.connectionStatus === "connected") {
+          this.syncPeers(context);
+        }
+      })
+      .on("broadcast", { event: "request_state" }, ({ payload }) => {
+        if (!this.current(context) || this.snapshot.connectionStatus !== "connected" ||
+            payload?.target !== identity.id || typeof payload.visit !== "string" || !isPlayerId(payload.visit)) return;
+        const now = this.now();
+        for (const chat of context.recentChats) {
+          const age = now - chat.sentAt;
+          if (age < 0 || age > CHAT_REPLAY_MS || !chat.waiting.delete(payload.visit)) continue;
+          void context.own!.send({
+            type: "broadcast", event: "chat_recovery",
+            payload: { visit: payload.visit, age, sentAt: chat.sentAt, nickname: chat.nickname, message: chat.message },
+          });
+        }
+        if (now - context.lastStateReply < 120) return;
+        context.lastStateReply = now;
+        this.sendLatest(true);
       })
       .on("broadcast", { event: "guestbook" }, () => {
         if (this.current(context))
@@ -205,8 +241,10 @@ export class WorldTransport {
     if (!context.rootReady || !context.ownReady || context.joining) return;
     context.joining = true;
     try {
+      context.visit = createUuid();
       const result = await context.root!.track({
         online_at: new Date(this.now()).toISOString(),
+        visit: context.visit,
       });
       if (!this.current(context) || !context.rootReady || !context.ownReady)
         return;
@@ -219,9 +257,9 @@ export class WorldTransport {
         guestbookRevision: this.snapshot.guestbookRevision + 1,
       });
       this.syncPeers(context);
-      this.sendLatest();
+      this.sendLatest(true);
       if (context.heartbeat !== null) clearInterval(context.heartbeat);
-      context.heartbeat = setInterval(() => this.sendLatest(), 2000);
+      context.heartbeat = setInterval(() => this.sendLatest(true), 2000);
     } finally {
       context.joining = false;
     }
@@ -252,25 +290,51 @@ export class WorldTransport {
         this.current(context) &&
         context.peers.get(id) === channel &&
         this.snapshot.connectionStatus === "connected";
+      // Scope stamps to this sender's subscription. Replay age needs no shared device clock.
+      const seenChats = new Set<number>();
+      const receiveChat = (payload: unknown, replayAge = 0) => {
+        if (!payload || typeof payload !== "object" || !Number.isFinite(replayAge) ||
+            replayAge < 0 || replayAge > CHAT_REPLAY_MS) return;
+        const receivedAt = this.now() - replayAge;
+        if (receivedAt - (context.lastChatAt.get(id) ?? -Infinity) < 300) return;
+        const stamp = "sentAt" in payload ? payload.sentAt : null;
+        if (typeof stamp === "number" && seenChats.has(stamp)) return;
+        const message = decodeChat(id, payload, receivedAt);
+        if (!message) return;
+        if (typeof stamp === "number" && Number.isSafeInteger(stamp)) {
+          seenChats.add(stamp);
+          if (seenChats.size > 16) seenChats.delete(seenChats.values().next().value!);
+        }
+        context.lastChatAt.set(id, receivedAt);
+        this.chat.addMessage(message);
+      };
       channel
         .on("broadcast", { event: "move" }, ({ payload }) => {
           if (!valid()) return;
           const player = decodeMove(id, payload, this.now());
           if (player) {
+            if (Array.isArray(payload.greetings)) {
+              for (const value of payload.greetings.slice(0, RESIDENT_IDS.length)) {
+                this.acceptGreeting(value);
+              }
+            }
             this.players.set(id, player);
             this.publishIds();
           }
         })
         .on("broadcast", { event: "chat" }, ({ payload }) => {
-          if (!valid()) return;
-          const now = this.now(),
-            message = decodeChat(id, payload, now);
-          if (!message || now - (context.lastChatAt.get(id) ?? -Infinity) < 300)
-            return;
-          context.lastChatAt.set(id, now);
-          this.chat.addMessage(message);
+          if (valid()) receiveChat(payload);
+        })
+        .on("broadcast", { event: "chat_recovery" }, ({ payload }) => {
+          if (valid() && payload?.visit === context.visit && typeof payload.age === "number" &&
+              Number.isSafeInteger(payload.sentAt)) receiveChat(payload, payload.age);
         })
         .subscribe((status) => {
+          if (valid() && status === "SUBSCRIBED") {
+            void context.root!.send({
+              type: "broadcast", event: "request_state", payload: { target: id, visit: context.visit },
+            });
+          }
           if (
             valid() &&
             ["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)
@@ -279,15 +343,38 @@ export class WorldTransport {
         });
     }
   }
-  private sendLatest() {
+  private sendLatest(includeRecentEvents = false) {
     const context = this.context;
     if (!context?.own || this.snapshot.connectionStatus !== "connected") return;
+    const now = this.now();
+    if (includeRecentEvents) {
+      context.recentChats = context.recentChats.filter(chat => chat.waiting.size && now - chat.sentAt <= CHAT_REPLAY_MS);
+    }
     void context.own.send({
       type: "broadcast",
       event: "move",
-      payload: { nickname: this.identity!.nickname, ...this.latestPose },
+      payload: {
+        nickname: this.identity!.nickname, ...this.latestPose,
+        ...(includeRecentEvents ? {
+          greetings: Object.values(this.greetings).filter(value => readGreeting(value, this.sceneNow())),
+        } : {}),
+      },
     });
   }
+  private acceptGreeting(value: unknown) {
+    const now = this.sceneNow();
+    const greeting = readGreeting(value, now);
+    if (!greeting) return false;
+    const previous = this.greetings[greeting.resident];
+    const preferred = preferredGreeting(previous, greeting, now);
+    if (previous === preferred) return false;
+    this.greetings[greeting.resident] = preferred;
+    this.chat.greeting?.(preferred);
+    return true;
+  }
+  broadcastGreeting = (value: Greeting) => {
+    if (this.acceptGreeting(value)) this.sendLatest(true);
+  };
   broadcastMove = (pose: PlayerPose) => {
     this.latestPose = { ...pose };
     this.sendLatest();
@@ -302,10 +389,21 @@ export class WorldTransport {
         this.now(),
       );
     if (!message) return;
+    const payload = { nickname: message.nickname, message: message.message, sentAt: message.timestamp };
+    // Only sessions already present at send time may recover a missed first broadcast.
+    const presence = context.root!.presenceState<{ visit?: string }>();
+    const waiting = new Set<string>();
+    const recipients = Object.keys(presence).filter(id => isPlayerId(id) && id !== identity.id).slice(0, 64);
+    for (const id of recipients) {
+      for (const meta of (presence[id] ?? []).slice(0, 4)) {
+        if (typeof meta.visit === "string" && isPlayerId(meta.visit)) waiting.add(meta.visit);
+      }
+    }
+    if (waiting.size) context.recentChats = [...context.recentChats.slice(-7), { ...payload, waiting }];
     void context.own.send({
       type: "broadcast",
       event: "chat",
-      payload: { nickname: message.nickname, message: message.message },
+      payload,
     });
     this.chat.addMessage(message);
   };

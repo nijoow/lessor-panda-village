@@ -1,12 +1,12 @@
 "use client";
 
-import { textLength, truncateText } from "@/domain/text";
-
-import { MAX_NICKNAME_LENGTH } from "@/domain/world";
-
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
+import { VILLAGE_NAME } from "@/constants/villageBrand";
+import { createNicknameSuggestions } from "@/domain/nicknameSuggestions";
+import { textLength, truncateText } from "@/domain/text";
+import { MAX_NICKNAME_LENGTH, parseNickname } from "@/domain/world";
 
 interface Props {
   onJoin: (nickname: string) => Promise<void>;
@@ -15,117 +15,119 @@ interface Props {
   error?: string | null;
 }
 
-const NICKNAMES = [
-  "산책하는판다",
-  "대나무친구",
-  "느긋한판다",
-  "졸린밤톨",
-  "작은발자국",
-];
-
 export const NicknameOverlay = ({
   onJoin,
   initialNickname = "",
   isSubmitting = false,
   error,
 }: Props) => {
-  const [nickname, setNickname] = useState(initialNickname || NICKNAMES[0]);
+  const [draft, setNickname] = useState<string | null>(null);
+  const [firstSuggestion, setFirstSuggestion] = useState("");
+  const nickname = draft ?? (initialNickname || firstSuggestion);
+  const suggestions = useRef<ReturnType<typeof createNicknameSuggestions> | null>(null);
+  useEffect(() => {
+    if (initialNickname || draft !== null || firstSuggestion) return;
+    const frame = requestAnimationFrame(() => {
+      if (suggestions.current) return;
+      suggestions.current = createNicknameSuggestions();
+      setFirstSuggestion(suggestions.current(""));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialNickname, draft, firstSuggestion]);
+  const composing = useRef(false);
+  const joining = useRef(false);
+  const reduceMotion = useReducedMotion();
+  const name = parseNickname(nickname);
+  const canEnter = !isSubmitting && name !== null;
+
   const suggestNickname = () => {
-    const index = NICKNAMES.indexOf(nickname);
-    setNickname(NICKNAMES[(index + 1) % NICKNAMES.length]);
+    suggestions.current ??= createNicknameSuggestions();
+    setNickname(suggestions.current(nickname));
   };
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
+      initial={false}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-100 flex items-center justify-center overflow-y-auto bg-[#fdfaf6]/40 p-4 backdrop-blur-xl"
+      transition={{ duration: reduceMotion ? 0 : 0.24 }}
+      className="entry-screen"
     >
-      <div className="glass-premium relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[2.5rem] p-6 text-center sm:rounded-[3.5rem] sm:p-10">
+      <div className="entry-riverbank">
         <Image
-          src="/images/red_panda_icon.png"
-          alt="레서판다"
-          width={96}
-          height={96}
-          priority
-          className="mx-auto mb-5 rounded-full border-4 border-white bg-linear-to-br from-orange-50 to-orange-100/50 shadow-xl sm:h-28 sm:w-28"
+          className="entry-landscape"
+          src="/images/village/riverbank.webp"
+          alt=""
+          width={1536}
+          height={1024}
+          sizes="100vw"
+          preload
         />
-        <h1 className="text-3xl font-black tracking-tight text-sky-950 sm:text-4xl">
-          래서판다 빌리지
-        </h1>
-        <p className="mt-3 text-sm leading-6 text-sky-900 sm:text-base">
-          잠깐 쉬어 가는 작은 마을.
-          <br />
-          걸어 다니고, 대나무를 모으고, 방명록을 남겨봐.
-        </p>
+        <div className="entry-cast">
+          <Image
+            className="entry-walkers"
+            src="/images/village/walkers.webp"
+            alt="레파와 레미"
+            width={757}
+            height={455}
+            sizes="(max-width: 700px) and (orientation: portrait) min(31vw, 160px), (max-width: 1440px) 27vw, 390px"
+            loading="eager"
+          />
+        </div>
         <form
+          className="entry-form"
+          aria-labelledby="entry-title"
+          aria-busy={isSubmitting}
           onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              (event.nativeEvent.isComposing ||
-                event.nativeEvent.keyCode === 229)
-            )
+            if (event.key === "Enter" &&
+                (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
               event.preventDefault();
+            }
           }}
           onSubmit={async (event) => {
             event.preventDefault();
-            if (
-              !isSubmitting &&
-              textLength(nickname.trim()) > 0 &&
-              textLength(nickname.trim()) <= MAX_NICKNAME_LENGTH
-            )
-              await onJoin(nickname.trim());
+            if (!canEnter || name === null || joining.current || composing.current) return;
+            joining.current = true;
+            try { await onJoin(name); } finally { joining.current = false; }
           }}
-          className="mt-6 text-left"
         >
-          <div className="mb-2 flex items-center justify-between">
-            <label htmlFor="village-nickname" className="text-sm text-sky-950">
-              마을에서 쓸 이름
-            </label>
-            <button
-              type="button"
+          <h1 id="entry-title" className="village-wordmark">{VILLAGE_NAME}</h1>
+          <div className="entry-label-row">
+            <label htmlFor="village-nickname">닉네임</label>
+            <span aria-hidden="true">{textLength(nickname)} / {MAX_NICKNAME_LENGTH}</span>
+          </div>
+          <div className="entry-input-row">
+            <input
+              id="village-nickname"
+              type="text"
+              autoComplete="nickname"
+              value={nickname}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={event => {
+                composing.current = false;
+                setNickname(truncateText(event.currentTarget.value, MAX_NICKNAME_LENGTH));
+              }}
+              onChange={event => setNickname(composing.current ? event.target.value : truncateText(event.target.value, MAX_NICKNAME_LENGTH))}
+              maxLength={MAX_NICKNAME_LENGTH * 2}
               disabled={isSubmitting}
-              onClick={suggestNickname}
-              className="min-h-11 rounded-xl px-2 text-sm text-orange-800 underline underline-offset-4 hover:bg-white/30 disabled:opacity-40"
-            >
-              다른 이름 추천
+              aria-describedby={error ? "nickname-limit village-entry-error" : "nickname-limit"}
+            />
+            <span id="nickname-limit" className="sr-only">최대 {MAX_NICKNAME_LENGTH}자</span>
+            <button type="button" className="entry-suggest" aria-label="이름 추천" onClick={suggestNickname} disabled={isSubmitting}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5" />
+              </svg>
+              <span>추천</span>
             </button>
           </div>
-          <input
-            id="village-nickname"
-            type="text"
-            autoComplete="nickname"
-            value={nickname}
-            onChange={(event) =>
-              setNickname(truncateText(event.target.value, MAX_NICKNAME_LENGTH))
-            }
-            maxLength={MAX_NICKNAME_LENGTH * 2}
-            disabled={isSubmitting}
-            aria-describedby={error ? "village-entry-error" : "nickname-hint"}
-            className="glass-input w-full rounded-2xl px-5 py-4 text-lg text-sky-950 shadow-inner disabled:opacity-60 sm:rounded-3xl sm:text-xl"
-          />
-          <p id="nickname-hint" className="mt-3 text-xs text-sky-900">
-            이름은 10자까지 쓸 수 있어. 가입은 필요 없어.
-          </p>
-          {error && (
-            <p
-              id="village-entry-error"
-              role="alert"
-              className="mt-4 rounded-2xl border border-red-100/60 bg-red-50/85 p-3 text-sm leading-6 text-red-700"
-            >
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={!nickname.trim() || isSubmitting}
-            className="mt-6 min-h-14 w-full rounded-2xl bg-linear-to-br from-orange-400 to-orange-500 px-4 py-4 text-lg font-bold text-white shadow-lg shadow-orange-500/25 transition-colors hover:from-orange-300 hover:to-orange-400 disabled:cursor-not-allowed disabled:opacity-40 sm:rounded-3xl"
-          >
-            {isSubmitting ? "마을에 들어가는 중…" : "마을 산책하기"}
+          {error && <p id="village-entry-error" role="alert">{error}</p>}
+          <button type="submit" className="entry-submit" disabled={!canEnter}>
+            {isSubmitting ? "들어가는 중…" : "마을 들어가기"}
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 12h15m-6-6 6 6-6 6" />
+            </svg>
           </button>
         </form>
-        <p className="mt-5 text-xs text-sky-900">1~2분이면 둘러볼 수 있어</p>
       </div>
     </motion.div>
   );

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3072" height="480" viewBox="0 0 2048 320">
+  <defs>
+    <linearGradient id="far" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#a3bdac"/><stop offset="1" stop-color="#d9ded0"/>
+    </linearGradient>
+    <linearGradient id="woods" x2="0" y2="1">
+      <stop stop-color="#84a490"/><stop offset=".52" stop-color="#a9bda0"/><stop offset="1" stop-color="#cad6ba"/>
+    </linearGradient>
+    <linearGradient id="bank" x2="0" y2="1">
+      <stop stop-color="#9eb294"/><stop offset="1" stop-color="#c8d5b3"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-2 5 1-.4-2.6 4 1.8-.7-3 4.2h8.9L1.8 8l1.8.7L1.2 4.6l1 .4Z"/>
+    <g id="stand" fill="#8ca997">
+      <use href="#pine" x="0" y="5"/><use href="#pine" x="5" y="2"/><use href="#pine" transform="translate(11 -2) scale(1.25)"/>
+      <use href="#pine" x="18" y="1"/><use href="#pine" x="24" y="6"/><use href="#pine" x="35" y="8"/>
+    </g>
+  </defs>
+  <!-- The shoulders enter and leave at equal height and slope for a full orbit. -->
+  <path fill="url(#far)" d="M0 153c43-4 63-21 99-20 41 1 56-28 95-25 29 1 43 23 74 22 53-2 70 41 119 25 37-12 77-49 123-44 33 5 70 31 106 29 61-3 92-55 137-52 58 1 64 31 121 47 83 21 144-40 197-29 64 12 83 78 142 51 59-26 77-61 121-59 45 3 73 41 116 44 51 2 95-42 151-40 51 2 67 38 105 42 62 6 98-42 151-35 45 5 64 38 118 43 29 3 49 5 73 1v167H0Z"/>
+  <path fill="url(#woods)" d="M0 181c72 9 88-19 143-14 57 6 85 32 145 18 50-12 72-44 125-42 55 4 79 36 132 43 58 8 109-41 164-34 53 8 90 33 143 23 63-12 85-44 144-40 62 5 87 53 152 47 62-5 100-46 161-35 54 8 73 49 132 45 55-5 83-44 141-40 56 4 82 35 133 36 66 0 122-45 182-40 68 5 90 33 151 33v139H0Z" fill-rule="nonzero"/>
+  <g><use href="#stand" transform="translate(74 167) scale(.8)"/><use href="#stand" transform="translate(385 137)"/><use href="#stand" transform="translate(676 147) scale(.9)"/><use href="#stand" transform="translate(971 129) scale(.86)"/><use href="#stand" transform="translate(1271 142)"/><use href="#stand" transform="translate(1550 147) scale(.8)"/><use href="#stand" transform="translate(1878 142)"/></g>
+  <path fill="url(#bank)" d="M0 222c57 0 91-15 146-17 88-4 134 23 203 13 78-12 130-36 189-25 61 12 103 30 174 18 95-15 129-31 211-16 70 14 94 29 181 20 73-9 111-28 174-27 86 2 144 39 220 26 78-13 106-21 179-12 71 9 115 18 170 12 73-8 124 8 201 8v98H0Z"/>
+</svg>

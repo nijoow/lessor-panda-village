@@ -39,6 +39,7 @@ export interface BenchPlacement {
   x: number;
   z: number;
   rotation: number;
+  sharedWithRepa?: boolean;
 }
 
 export interface FlowerPlacement {
@@ -75,11 +76,13 @@ export interface BridgePlacement {
 export interface RiverSpec {
   points: Array<[number, number]>;
   width: number;
+  widths?: number[];
 }
 
 // ---------- 바닥 스타일 ----------
-/** 존 바닥에 겹쳐 그리는 잔디 색 패치 (사각) */
+/** 지면 색·풀 군집을 굽는 구역 */
 export interface GrassPatch {
+  cover?: "bamboo";
   x: number;
   z: number;
   width: number;
@@ -95,7 +98,7 @@ export interface DirtPatch {
   radius: number;
 }
 
-/** 징검돌 길 (Ground의 StonePath로 렌더) */
+/** 흙길 중심선과 징검돌 인스턴스 배치 */
 export interface StonePathSpec {
   start: [number, number];
   end: [number, number];
@@ -104,7 +107,9 @@ export interface StonePathSpec {
 }
 
 // ---------- 단일 배치 오브젝트 ----------
-export interface PondPlacement extends CollisionCircle {
+export interface PondPlacement {
+  x: number;
+  z: number;
   scale: number;
 }
 
@@ -118,7 +123,19 @@ export interface LandmarkTreePlacement extends CollisionCircle {
 export interface HousePlacement {
   position: [number, number, number];
   scale: number;
+  rotation?: number;
+  roof?: "terracotta";
   box: CollisionBox;
+  footprints?: HouseFootprint[];
+}
+
+export interface HouseFootprint extends CollisionBox {
+  centerX: number;
+  centerZ: number;
+  halfWidth: number;
+  halfDepth: number;
+  cos: number;
+  sin: number;
 }
 
 /**

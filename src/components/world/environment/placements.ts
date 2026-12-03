@@ -1,13 +1,12 @@
+import { Color } from "three";
 import {
-  TREES,
+  TREES, ROCKS, STONE_PATHS,
   FLOWERS,
   FENCES,
-  GRASS_PATCHES,
   DIRT_PATCHES,
-  COLLISION_PONDS,
-  COLLISION_HOUSES,
 } from "@/constants/world";
-import { staticInstance } from "./instanceData";
+import { staticInstance, type StaticInstanceRecord } from "./instanceData";
+import type { WildflowerKind } from "./wildflowerGeometry";
 
 // ---------- 그라운드 클러터 (풀숲·자갈) — 결정적 산개 ----------
 const rand01 = (seed: number) => {
@@ -25,7 +24,7 @@ const rand01 = (seed: number) => {
  * 인덱스는 반드시 같은 값을 내야 조각이 어긋나지 않는다. species로 수종을
  * 갈라 침엽수와 활엽수가 같은 패턴을 반복하지 않게 한다.
  */
-const treeVariation = (i: number, species: number) => ({
+export const treeVariation = (i: number, species: number) => ({
   spin: rand01(i * 3.7 + species) * Math.PI * 2,
   wide: 0.85 + rand01(i * 5.9 + species + 11) * 0.32,
   deep: 0.85 + rand01(i * 8.3 + species + 23) * 0.32,
@@ -34,32 +33,9 @@ const treeVariation = (i: number, species: number) => ({
   tiltZ: (rand01(i * 13.7 + species + 53) - 0.5) * 0.26,
 });
 
-// 수종별 시드 (겹치면 서로 같은 변주가 나온다)
-const PINE_SEED = 0;
-
 const ROUND_SEED = 400;
 
-const CHERRY_SEED = 900;
-
-const isClear = (x: number, z: number) => {
-  for (const d of DIRT_PATCHES) {
-    const dx = x - d.x;
-    const dz = z - d.z;
-    if (dx * dx + dz * dz < (d.radius + 0.4) ** 2) return false;
-  }
-  for (const p of COLLISION_PONDS) {
-    const dx = x - p.x;
-    const dz = z - p.z;
-    if (dx * dx + dz * dz < (p.radius + 0.6) ** 2) return false;
-  }
-  for (const h of COLLISION_HOUSES) {
-    if (x > h.minX - 1 && x < h.maxX + 1 && z > h.minZ - 1 && z < h.maxZ + 1)
-      return false;
-  }
-  return true;
-};
-
-interface TuftData {
+interface PebbleData {
   x: number;
   z: number;
   s: number;
@@ -67,31 +43,9 @@ interface TuftData {
   shade: number;
 }
 
-// 존 잔디 패치마다 면적 비례로 풀숲을 뿌린다 (물·흙길·집 회피)
-const GRASS_TUFTS: TuftData[] = (() => {
-  const tufts: TuftData[] = [];
-  GRASS_PATCHES.forEach((g, gi) => {
-    const count = Math.min(320, Math.floor(g.width * g.depth * 0.28));
-    for (let i = 0; i < count; i++) {
-      const seed = gi * 1000 + i;
-      const x = g.x + (rand01(seed) - 0.5) * g.width;
-      const z = g.z + (rand01(seed + 0.5) - 0.5) * g.depth;
-      if (!isClear(x, z)) continue;
-      tufts.push({
-        x,
-        z,
-        s: 0.7 + rand01(seed + 0.25) * 0.7,
-        rot: rand01(seed + 0.75) * Math.PI,
-        shade: rand01(seed + 0.33),
-      });
-    }
-  });
-  return tufts;
-})();
-
 // 흙길 위 자갈
-const PEBBLES: TuftData[] = (() => {
-  const pebbles: TuftData[] = [];
+const PEBBLES: PebbleData[] = (() => {
+  const pebbles: PebbleData[] = [];
   DIRT_PATCHES.forEach((d, di) => {
     const count = 3 + (di % 3);
     for (let i = 0; i < count; i++) {
@@ -110,143 +64,22 @@ const PEBBLES: TuftData[] = (() => {
   return pebbles;
 })();
 
-// ---------- 나무 아키타입 분류 ----------
-const PINES = TREES.filter((t) => (t.variant ?? "pine") === "pine");
+const ROUND_TREES = TREES.filter(tree => tree.variant === "round");
 
-const ROUND_TREES = TREES.filter((t) => t.variant === "round");
+// A complete specimen shares one root transform from the buttresses to the last leaf.
+const ROUND_TREE_RECORDS = ROUND_TREES.map((tree, i) => {
+  const v = treeVariation(i, ROUND_SEED);
+  return staticInstance({
+    position: [tree.x, 0, tree.z],
+    scale: [tree.scale * v.wide, tree.scale * v.tall, tree.scale * v.deep],
+    rotation: [0, v.spin, 0],
+  });
+});
 
-const CHERRY_TREES = TREES.filter((t) => t.variant === "cherry");
-
-const TUFT_COLORS = ["#79b859", "#8bcb66", "#9ad973"];
-
-export const PINE_RECORDS = {
-  trunk: PINES.map((t, i) => {
-    const v = treeVariation(i, PINE_SEED);
-    return staticInstance({
-      position: [t.x, 1.2, t.z],
-      scale: [t.scale * v.wide, t.scale, t.scale * v.deep],
-      rotation: [0, v.spin, 0],
-    });
-  }),
-  leaf1: PINES.map((t, i) => {
-    const v = treeVariation(i, PINE_SEED);
-    return staticInstance({
-      position: [t.x, 3.2 * t.scale, t.z],
-      scale: [t.scale * v.wide, t.scale, t.scale * v.deep],
-      rotation: [0, v.spin, 0],
-    });
-  }),
-  leaf2: PINES.map((t, i) => {
-    const v = treeVariation(i, PINE_SEED);
-    return staticInstance({
-      position: [t.x, 4.7 * t.scale, t.z],
-      scale: [t.scale * v.wide, t.scale, t.scale * v.deep],
-      rotation: [0, v.spin + 0.4, 0],
-    });
-  }),
-  leaf3: PINES.map((t, i) => {
-    const v = treeVariation(i, PINE_SEED);
-    return staticInstance({
-      position: [t.x, 6 * t.scale, t.z],
-      scale: [t.scale * v.wide, t.scale, t.scale * v.deep],
-      rotation: [0, v.spin + 0.8, 0],
-    });
-  }),
-};
-
-export const ROUND_TREE_RECORDS = {
-  trunk: ROUND_TREES.map((t, i) => {
-    const v = treeVariation(i, ROUND_SEED);
-    return staticInstance({
-      position: [t.x, 1.3 * t.scale, t.z],
-      scale: [t.scale * v.wide, t.scale, t.scale * v.deep],
-      rotation: [0, v.spin, 0],
-    });
-  }),
-  crown: ROUND_TREES.map((t, i) => {
-    const v = treeVariation(i, ROUND_SEED);
-    return staticInstance({
-      position: [t.x, 3.4 * t.scale, t.z],
-      scale: [t.scale * v.wide, t.scale * v.tall, t.scale * v.deep],
-      rotation: [v.tiltX, v.spin, v.tiltZ],
-    });
-  }),
-  sides: ROUND_TREES.flatMap((t, i) => {
-    const v = treeVariation(i, ROUND_SEED);
-    return [
-      staticInstance({
-        position: [
-          t.x + Math.cos(v.spin) * 0.95 * t.scale,
-          2.8 * t.scale,
-          t.z + Math.sin(v.spin) * 0.95 * t.scale,
-        ],
-        scale: [t.scale * v.wide, t.scale * v.tall, t.scale * v.deep],
-        rotation: [v.tiltX, v.spin + 2.1, 0.2 + v.tiltZ],
-      }),
-      staticInstance({
-        position: [
-          t.x - Math.cos(v.spin + 0.9) * 0.9 * t.scale,
-          3 * t.scale,
-          t.z - Math.sin(v.spin + 0.9) * 0.9 * t.scale,
-        ],
-        scale: [
-          t.scale * 0.9 * v.wide,
-          t.scale * 0.9 * v.tall,
-          t.scale * 0.9 * v.deep,
-        ],
-        rotation: [0.15 + v.tiltX, v.spin + 4.4, v.tiltZ],
-      }),
-    ];
-  }),
-};
-
-export const CHERRY_TREE_RECORDS = {
-  trunk: CHERRY_TREES.map((t, i) => {
-    const v = treeVariation(i, CHERRY_SEED);
-    return staticInstance({
-      position: [t.x, 1.3 * t.scale, t.z],
-      scale: [t.scale * v.wide, t.scale, t.scale * v.deep],
-      rotation: [0, v.spin, 0],
-    });
-  }),
-  crown: CHERRY_TREES.map((t, i) => {
-    const v = treeVariation(i, CHERRY_SEED);
-    return staticInstance({
-      position: [t.x, 3.3 * t.scale, t.z],
-      scale: [
-        t.scale * 0.95 * v.wide,
-        t.scale * 0.95 * v.tall,
-        t.scale * 0.95 * v.deep,
-      ],
-      rotation: [v.tiltX, v.spin, v.tiltZ],
-    });
-  }),
-  side: CHERRY_TREES.map((t, i) => {
-    const v = treeVariation(i, CHERRY_SEED);
-    return staticInstance({
-      position: [
-        t.x + Math.cos(v.spin) * 0.85 * t.scale,
-        2.75 * t.scale,
-        t.z + Math.sin(v.spin) * 0.85 * t.scale,
-      ],
-      scale: [
-        t.scale * 0.85 * v.wide,
-        t.scale * 0.85 * v.tall,
-        t.scale * 0.85 * v.deep,
-      ],
-      rotation: [v.tiltX, v.spin + 2.6, 0.1 + v.tiltZ],
-    });
-  }),
-};
-
-export const GRASS_TUFT_RECORDS = GRASS_TUFTS.map((t) =>
-  staticInstance({
-    position: [t.x, 0, t.z],
-    scale: [t.s, t.s * 1.1, t.s],
-    rotation: [0, t.rot, 0],
-    color: TUFT_COLORS[Math.floor(t.shade * TUFT_COLORS.length)],
-  }),
-);
+export const BROADLEAF_STANDS = [
+  ROUND_TREE_RECORDS.filter((_, i) => i % 3 !== 1),
+  ROUND_TREE_RECORDS.filter((_, i) => i % 3 === 1),
+];
 
 export const PEBBLE_RECORDS = PEBBLES.map((p) =>
   staticInstance({
@@ -256,68 +89,96 @@ export const PEBBLE_RECORDS = PEBBLES.map((p) =>
   }),
 );
 
-export const FLOWER_RECORDS = {
-  stem: FLOWERS.map((f) =>
-    staticInstance({ position: [f.pos[0], 0.15, f.pos[2]] }),
-  ),
-  head: FLOWERS.map((f, i) =>
-    staticInstance({
-      position: [f.pos[0], 0.35, f.pos[2]],
-      rotation: [0, i * 1.31, 0],
-      color: f.color,
-    }),
-  ),
-  core: FLOWERS.map((f) =>
-    staticInstance({ position: [f.pos[0], 0.37, f.pos[2]] }),
-  ),
+export const FLOWER_RECORDS: Record<WildflowerKind, StaticInstanceRecord[]> = {
+  daisies: [], violets: [],
 };
+FLOWERS.forEach(({ pos, color }, i) => {
+  const kind = color === "#a78bfa" || color === "#ff99cc" ? "violets" : "daisies";
+  const size = 0.84 + rand01(i + 37) * 0.37;
+  FLOWER_RECORDS[kind].push(staticInstance({
+    position: pos, rotation: [0, rand01(i + 3) * Math.PI * 2, 0],
+    scale: [size, size * (0.92 + rand01(i + 9) * 0.18), size],
+    color: new Color("#fffdf2").lerp(new Color(color), 0.085),
+  }));
+});
 
-export const FENCE_POST_RECORDS = FENCES.flatMap((f) => [
-  ...f.lines.south.flatMap((x) => [
-    staticInstance({ position: [x - 1, 0.9, f.dist] }),
-    staticInstance({ position: [x + 1, 0.9, f.dist] }),
-  ]),
-  ...f.lines.north.flatMap((x) => [
-    staticInstance({ position: [x - 1, 0.9, -f.dist] }),
-    staticInstance({ position: [x + 1, 0.9, -f.dist] }),
-  ]),
-  ...f.lines.west.flatMap((z) => [
-    staticInstance({ position: [-f.dist, 0.9, z - 1] }),
-    staticInstance({ position: [-f.dist, 0.9, z + 1] }),
-  ]),
-  ...f.lines.east.flatMap((z) => [
-    staticInstance({ position: [f.dist, 0.9, z - 1] }),
-    staticInstance({ position: [f.dist, 0.9, z + 1] }),
-  ]),
-]);
+const fencePosts = new Map<string, StaticInstanceRecord>();
+export const FENCE_RAIL_RECORDS: StaticInstanceRecord[] = [];
+for (const { lines, dist } of FENCES) {
+  for (const side of ["south", "north", "west", "east"] as const) {
+    const acrossX = side === "south" || side === "north";
+    const edge = side === "south" || side === "east" ? dist : -dist;
+    const yaw = acrossX ? 0 : Math.PI / 2;
+    for (const centre of lines[side]) {
+      const x = acrossX ? centre : edge, z = acrossX ? edge : centre;
+      for (const offset of [-1, 1]) {
+        const px = acrossX ? x + offset : x, pz = acrossX ? z : z + offset;
+        const key = px + "," + pz;
+        if (fencePosts.has(key)) continue;
+        const seed = px * 97 + pz * 11;
+        const height = 0.96 + 0.07 * rand01(seed + 19);
+        fencePosts.set(key, staticInstance({
+          position: [px, 0.9 * height, pz],
+          rotation: [0, Math.floor(rand01(seed) * 4) * Math.PI / 2, 0],
+          scale: [1, height, 1],
+        }));
+      }
+      for (const h of [0.6, 1.4]) {
+        FENCE_RAIL_RECORDS.push(staticInstance({
+          position: [x, h, z], rotation: [0, yaw, 0],
+          color: ["#ffffff", "#f4eadb", "#faf4e9"][Math.floor(rand01(x * 7 + z + h) * 3)],
+        }));
+      }
+    }
+  }
+}
+export const FENCE_POST_RECORDS = [...fencePosts.values()];
 
-export const FENCE_RAIL_RECORDS = FENCES.flatMap((f) => [
-  ...f.lines.south.flatMap((x) => [
-    staticInstance({ position: [x, 1.4, f.dist] }),
-    staticInstance({ position: [x, 0.6, f.dist] }),
-  ]),
-  ...f.lines.north.flatMap((x) => [
-    staticInstance({ position: [x, 1.4, -f.dist] }),
-    staticInstance({ position: [x, 0.6, -f.dist] }),
-  ]),
-  ...f.lines.west.flatMap((z) => [
-    staticInstance({
-      position: [-f.dist, 1.4, z],
-      rotation: [0, Math.PI / 2, 0],
-    }),
-    staticInstance({
-      position: [-f.dist, 0.6, z],
-      rotation: [0, Math.PI / 2, 0],
-    }),
-  ]),
-  ...f.lines.east.flatMap((z) => [
-    staticInstance({
-      position: [f.dist, 1.4, z],
-      rotation: [0, Math.PI / 2, 0],
-    }),
-    staticInstance({
-      position: [f.dist, 0.6, z],
-      rotation: [0, Math.PI / 2, 0],
-    }),
-  ]),
-]);
+// Some slabs share a pocket across the path, leaving longer stretches of bare
+// earth between them. Endpoints and counts still come from the authored trail.
+export const TRAIL_STONES = (() => {
+  const buckets: StaticInstanceRecord[][] = [[], [], []];
+  STONE_PATHS.forEach(({ start, end, width = 2, density = 1.5 }, path) => {
+    const dx = end[0] - start[0], dz = end[1] - start[1], length = Math.hypot(dx, dz);
+    const count = Math.floor(length * density);
+    if (!count) return;
+    const stride = length / count;
+    const pockets: { along: number; paired: boolean; seed: number }[] = [];
+    let reach = 0.47;
+    for (let i = 0; i < count;) {
+      const seed = path * 307 + 17 * i;
+      const paired = i + 1 < count && width >= 1.35 && rand01(seed + 29) < 0.32;
+      pockets.push({ along: reach, paired, seed });
+      reach += 0.74 + 1.14 * rand01(seed + 31) + (paired ? 0.29 : 0);
+      i += paired ? 2 : 1;
+    }
+    const span = pockets[pockets.length - 1].along + 0.51;
+    for (const pocket of pockets) {
+      const drift = (rand01(pocket.seed + 37) - 0.5) * width * (pocket.paired ? 0.10 : 0.46);
+      const hand = rand01(pocket.seed + 39) < 0.5 ? -1 : 1;
+      for (let n = 0; n < (pocket.paired ? 2 : 1); n++) {
+        const seed = pocket.seed + n * 11, side = (n ? -1 : 1) * hand;
+        const variant = Math.floor(rand01(seed + 2) * 3);
+        const across = drift + (pocket.paired ? side * width * (0.18 + 0.075 * rand01(seed + 7)) : 0);
+        const along = (pocket.along + (pocket.paired ? side * (0.09 + 0.10 * rand01(seed + 5)) : 0)) / span;
+        const smaller = pocket.paired && n === 1;
+        const breadth = smaller ? 0.48 + 0.18 * rand01(seed + 13) : 0.73 + 0.37 * rand01(seed + 13);
+        buckets[variant].push(staticInstance({
+          position: [start[0] + along * dx - across * dz / length, -0.007, start[1] + along * dz + across * dx / length],
+          rotation: [0, Math.atan2(dx, dz) + (rand01(seed + 11) - 0.5) * 2.04, 0],
+          scale: [Math.min(width * 0.61, 1.25) * breadth, 0.76 + rand01(seed + 17) * 0.25,
+            Math.min(stride * 1.25, 1.2) * (0.78 + rand01(seed + 19) * 0.43) * (smaller ? 0.71 : 1)],
+          color: ["#fff9ed", "#f7f4dc", "#eee9dc"][Math.floor(rand01(seed + 23) * 3)],
+        }));
+      }
+    }
+  });
+  return buckets;
+})();
+
+export const ROCK_RECORDS = [0, 1, 2].map(variant => ROCKS.filter(
+  r => Math.abs(Math.round(r.rotation * 8)) % 3 === variant,
+).map(r => staticInstance({
+  position: [r.x, 0, r.z], rotation: [0, r.rotation, 0], scale: r.scale,
+  color: ["#f8f5e9", "#f0f3ec", "#fff3e3"][variant],
+})));

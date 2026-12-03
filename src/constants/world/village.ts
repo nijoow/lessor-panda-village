@@ -54,15 +54,15 @@ export const VILLAGE: ZoneLayout = {
 
   flowers: [
     // 왼쪽 구역
-    { pos: [-5, 0, 0], color: "#ff6b8a" },
+    { pos: [-4.2, 0, 0.5], color: "#ff6b8a" },
     { pos: [-6, 0, 2.5], color: "#ffb347" },
     { pos: [-7, 0, -1], color: "#a78bfa" },
     { pos: [-4, 0, 4], color: "#f9ca24" },
     { pos: [-8, 0, 4], color: "#ff99cc" },
     { pos: [-3, 0, 6], color: "#ff6b8a" },
     { pos: [-9, 0, 1], color: "#ffb347" },
-    { pos: [-5, 0, 8], color: "#a78bfa" },
-    { pos: [-2, 0, 7], color: "#f9ca24" },
+    { pos: [-3.3, 0, 8], color: "#a78bfa" },
+    { pos: [-2.1, 0, 7.4], color: "#f9ca24" },
     { pos: [-10, 0, 6], color: "#ff99cc" },
     { pos: [-11, 0, 3], color: "#ff6b8a" },
     { pos: [-7, 0, 9], color: "#ffb347" },
@@ -70,17 +70,17 @@ export const VILLAGE: ZoneLayout = {
     { pos: [5, 0, 0], color: "#a78bfa" },
     { pos: [6, 0, 2.5], color: "#f9ca24" },
     { pos: [7, 0, -1], color: "#ff99cc" },
-    { pos: [4, 0, 4], color: "#ff6b8a" },
-    { pos: [8, 0, 4], color: "#ffb347" },
-    { pos: [3, 0, 6], color: "#a78bfa" },
+    { pos: [3.2, 0, 3.5], color: "#ff6b8a" },
+    { pos: [8.15, 0, 1.65], color: "#ffb347" },
+    { pos: [3.2, 0, 6.9], color: "#a78bfa" },
     { pos: [9, 0, 1], color: "#f9ca24" },
     { pos: [5, 0, 8], color: "#ff99cc" },
     { pos: [2, 0, 7], color: "#ff6b8a" },
-    { pos: [10, 0, 6], color: "#ffb347" },
+    { pos: [12.45, 0, 6.7], color: "#ffb347" },
     { pos: [11, 0, 3], color: "#a78bfa" },
-    { pos: [7, 0, 9], color: "#f9ca24" },
+    { pos: [7.15, 0, 9.7], color: "#f9ca24" },
     // 앞쪽 구역
-    { pos: [0, 0, 5], color: "#ff99cc" },
+    { pos: [0.8, 0, 5.8], color: "#ff99cc" },
     { pos: [2, 0, 3], color: "#ff6b8a" },
     { pos: [-2, 0, 3], color: "#ffb347" },
     { pos: [4, 0, 7], color: "#a78bfa" },
@@ -102,7 +102,7 @@ export const VILLAGE: ZoneLayout = {
     { pos: [10, 0, -7], color: "#ffb347" },
   ],
 
-  ponds: [{ x: 8, z: 6, scale: 1.2, radius: 3.8 }],
+  ponds: [{ x: 8, z: 6, scale: 1.2 }],
 
   landmarkTrees: [
     { x: -1, y: 4, z: 6, scale: 4.2, rotation: Math.PI / 4, radius: 1.5 },

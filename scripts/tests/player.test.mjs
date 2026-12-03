@@ -69,6 +69,46 @@ test("jumping emits one launch and landing and never sinks below the ground", ()
   assert.equal(events.filter((event) => event.kind === "land").length, 1);
 });
 
+test("preview speed changes horizontal travel without changing jump physics or defaults", () => {
+  const normal = playerHarness(), preview = playerHarness(), invalid = playerHarness();
+  preview.input.speedMultiplier = .5;
+  invalid.input.speedMultiplier = NaN;
+  const jump = [];
+  let a, b, c;
+  for (const player of [normal, preview, invalid]) player.input.keys.forward = true;
+  for (let i = 0; i < 120; i++) {
+    for (const player of [normal, preview, invalid]) player.input.keys.jump = i === 12;
+    a = normal.tick(); b = preview.tick(); c = invalid.tick();
+    assert.equal(a.pose.y, b.pose.y);
+    assert.equal(a.pose.z, c.pose.z);
+    jump.push(...b.events.filter(e => e.kind === 'jump'));
+  }
+  assert.ok(Math.abs(b.pose.z / a.pose.z - .5) < .002);
+  assert.equal(jump.length, 1);
+});
+
+test('the active visitor moves at the authored speed with one footstep per half-cycle', () => {
+  const { ACTIVE_PLAYER_MODEL: profile } = loadSource('src/domain/player/modelProfile.ts');
+  for (const [mode, baseSpeed] of [['walk', 4.8], ['run', 7.2]]) {
+    const player = playerHarness();
+    player.input.keys.forward = true;
+    player.input.keys.run = mode === 'run';
+    player.input.speedMultiplier = profile.speeds[mode] / baseSpeed;
+    player.input.footstepDistance = profile.stepLengths[mode];
+    for (let i=0;i<120;i++) player.tick();
+    const start = player.tick().pose.z;
+    let last, steps = 0;
+    for (let i=0;i<240;i++) {
+      last = player.tick();
+      steps += last.events.filter(e=>e.kind==='footstep').length;
+    }
+    assert.ok(Math.abs(Math.abs(last.pose.z-start)-profile.speeds[mode]*4)<.001);
+    const expected = profile.speeds[mode]*4/profile.stepLengths[mode];
+    assert.ok(Math.abs(steps-expected)<=1);
+    assert.ok(profile.speeds[mode] >= (mode==='run'?5:2.5));
+  }
+});
+
 test("blocked motion does not produce footsteps", () => {
   const player = playerHarness({ collision: () => true });
   player.input.keys.forward = true;

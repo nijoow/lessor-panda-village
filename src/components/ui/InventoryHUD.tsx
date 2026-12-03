@@ -1,25 +1,64 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { SOUVENIRS, SOUVENIR_IDS, type SouvenirId } from "@/domain/souvenirs";
+import { useSouvenirs } from "@/stores/souvenirStore";
 import { useHarvestStore } from "@/stores/harvestStore";
+import { VillageGlyph } from "./VillageGlyph";
+import { SouvenirIllustration } from "./SouvenirIllustration";
 
 export const InventoryHUD = () => {
-  const bambooCount = useHarvestStore((state) => state.bambooCount);
-  return (
-    <div className="pointer-events-none absolute right-4 top-56 z-40 lg:top-18">
-      <motion.p
-        key={bambooCount}
-        initial={{ scale: bambooCount > 0 ? 1.2 : 1 }}
-        animate={{ scale: 1 }}
-        transition={{ type: "spring", damping: 12, stiffness: 300 }}
-        aria-label={`모은 대나무 ${bambooCount}개`}
-        className="glass-card flex items-center gap-2 rounded-full border-white/25 px-4 py-2 text-sm text-white shadow-lg"
-      >
-        <span aria-hidden="true">🎋</span>
-        <span className="font-bold tabular-nums drop-shadow">
-          {bambooCount}
-        </span>
-      </motion.p>
+  const bamboo = useHarvestStore(s => s.bambooCount);
+  const { owned, latest, restore } = useSouvenirs();
+  const [open, setOpen] = useState(false);
+  const [hiddenToast, setHiddenToast] = useState<SouvenirId | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    restore();
+    window.addEventListener("storage", restore);
+    return () => window.removeEventListener("storage", restore);
+  }, [restore]);
+  useEffect(() => {
+    if (!latest) return;
+    const timer = setTimeout(() => setHiddenToast(latest), 4000);
+    return () => clearTimeout(timer);
+  }, [latest]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !dock.current?.contains(event.target)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", outside);
+    return () => window.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return <div className="inventory-dock" ref={dock} onKeyDown={e => {
+    if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+  }}>
+    <button type="button" className="inventory-count hud-surface" ref={trigger} aria-label="산책 가방"
+      aria-expanded={open} aria-controls="village-bag" onClick={() => setOpen(!open)}>
+      <VillageGlyph name="bag" /><span className="bag-label">가방</span>
+    </button>
+    {open && <section id="village-bag" className="collection-sheet hud-surface" aria-label="산책 가방">
+      <div className="collection-heading">
+        <h2>산책 가방</h2>
+        <p className="bag-bamboo"><VillageGlyph name="bamboo" />대나무 <strong>{bamboo}</strong></p>
+      </div>
+      <h3>기념품 <span>{owned.length} / {SOUVENIR_IDS.length}</span></h3>
+      <ul>{SOUVENIR_IDS.map(id => {
+        const item = SOUVENIRS[id];
+        const found = owned.includes(id);
+        return <li key={id} className={found ? undefined : "missing-keepsake"}>
+          <div className="keepsake-mark"><SouvenirIllustration id={id} /></div>
+          <div>
+            <strong>{item.name}</strong>
+            <small>{found ? item.description : <><span className="sr-only">미발견. </span>{item.hint}</>}</small>
+          </div>
+        </li>;
+      })}</ul>
+    </section>}
+    <div role="status" aria-live="polite" className="bag-notice">
+      {latest && latest !== hiddenToast && !open && <span><SouvenirIllustration id={latest}/>{SOUVENIRS[latest].name} 획득</span>}
     </div>
-  );
+  </div>;
 };

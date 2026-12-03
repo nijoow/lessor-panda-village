@@ -1,3 +1,5 @@
+import { insidePond, type PondFootprint } from "@/constants/world/pond";
+import { hitsBridgeRail, onBridge } from "@/constants/world/riverbanks";
 import {
   COLLISION_TREES,
   COLLISION_ROCKS,
@@ -8,7 +10,9 @@ import {
   COLLISION_LANTERNS,
   COLLISION_FENCES,
   BAMBOO,
+  type HouseFootprint,
   WORLD_BOUNDS,
+  BRIDGES, isRiverWater,
 } from "@/constants/world";
 
 /**
@@ -27,9 +31,11 @@ const CELL = 4; // 셀 한 변 (월드 유닛)
 const FENCE_THICKNESS = 0.4;
 
 type Shape =
+  | { kind: "pond"; footprint: PondFootprint; maxY: number }
   | { kind: "circle"; x: number; z: number; r2: number; maxY: number }
   // 수확으로 일시 제거되는 대나무 (idx로 isHarvested 조회)
   | { kind: "bamboo"; x: number; z: number; r2: number; idx: number }
+  | ({ kind: "orientedBox"; maxY: number } & HouseFootprint)
   | {
       kind: "box";
       minX: number;
@@ -86,7 +92,9 @@ const insertCircle = (
 // ---------- 그리드 구축 (모듈 로드 시 1회) ----------
 for (const t of COLLISION_TREES) insertCircle(t, Infinity);
 for (const l of COLLISION_LANTERNS) insertCircle(l, Infinity); // 석등·표지판
-for (const p of COLLISION_PONDS) insertCircle(p, Infinity); // 연못·강
+for (const p of COLLISION_PONDS) {
+  insert({ kind: "pond", footprint: p, maxY: Infinity }, p.minX, p.maxX, p.minZ, p.maxZ);
+}
 BAMBOO.forEach((b, idx) => {
   insert(
     { kind: "bamboo", x: b.x, z: b.z, r2: b.radius * b.radius, idx },
@@ -98,13 +106,16 @@ BAMBOO.forEach((b, idx) => {
 });
 for (const r of COLLISION_ROCKS) insertCircle(r, 1.0);
 for (const h of COLLISION_HOUSES) {
-  insert({ kind: "box", ...h, maxY: Infinity }, h.minX, h.maxX, h.minZ, h.maxZ);
+  const shape: Shape = "centerX" in h
+    ? { kind: "orientedBox", ...h, maxY: Infinity }
+    : { kind: "box", ...h, maxY: Infinity };
+  insert(shape, h.minX, h.maxX, h.minZ, h.maxZ);
 }
 for (const b of COLLISION_BOARDS) {
   insert({ kind: "box", ...b, maxY: Infinity }, b.minX, b.maxX, b.minZ, b.maxZ);
 }
 for (const b of COLLISION_BENCHES) {
-  insert({ kind: "box", ...b, maxY: 0.8 }, b.minX, b.maxX, b.minZ, b.maxZ);
+  insert({ kind: "box", ...b }, b.minX, b.maxX, b.minZ, b.maxZ);
 }
 for (const f of COLLISION_FENCES) {
   const shape: Shape = { kind: "fence", ...f, maxY: 1.3 };
@@ -131,6 +142,9 @@ export const checkCollision = (
   )
     return true;
 
+  if (BRIDGES.some(b => hitsBridgeRail(b, x, z))) return true;
+  if (isRiverWater(x, z) && !BRIDGES.some(b => onBridge(b, x, z))) return true;
+
   const shapes = grid.get(keyOf(cellOf(x), cellOf(z)));
   if (!shapes) return false;
 
@@ -143,10 +157,18 @@ export const checkCollision = (
       continue;
     }
     if (y >= s.maxY) continue;
-    if (s.kind === "circle") {
+    if (s.kind === "pond") {
+      if (insidePond(s.footprint, x, z)) return true;
+    } else if (s.kind === "circle") {
       const dx = x - s.x;
       const dz = z - s.z;
       if (dx * dx + dz * dz < s.r2) return true;
+    } else if (s.kind === "orientedBox") {
+      const dx = x - s.centerX, dz = z - s.centerZ;
+      if (
+        Math.abs(dx * s.cos - dz * s.sin) < s.halfWidth &&
+        Math.abs(dx * s.sin + dz * s.cos) < s.halfDepth
+      ) return true;
     } else if (s.kind === "box") {
       if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) return true;
     } else {

@@ -45,12 +45,19 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 
-# Share the maintained project document.
-docs/*
-!docs/architecture.md
+# Local project notes
+/docs/
 
 # Claude Code 로컬 설정 (local only)
 .claude/
 
 # Supabase CLI local metadata
 supabase/.temp/
+
+# Unapproved local player review copy; never a production asset.
+/.local-review/
+
+# Blender 작업 때 생기는 Python 캐시와 이미지 생성기의 임시 출력
+__pycache__/
+*.py[cod]
+/generated_images/

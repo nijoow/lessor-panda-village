@@ -19,37 +19,10 @@
  *
  * 사용: pnpm scenery:validate
  */
-import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { Matrix4 } from "three";
+import { loadScenery } from "./lib/load-scenery.mjs";
 import { manifest, sourcePath, assetPath } from "./lib/assets.mjs";
-
-// ---------- 브라우저 API 최소 흉내 ----------
-// three의 WebP 지원 감지는 1x1 이미지를 로드해 height === 1인지 본다.
-class StubImage {
-  height = 1;
-  width = 1;
-  addEventListener(type, handler) {
-    if (type === "load") this.onload = handler;
-  }
-  removeEventListener() {}
-  set src(value) {
-    this._src = value;
-    setTimeout(() => this.onload?.({ target: this }), 0);
-  }
-  get src() {
-    return this._src ?? "";
-  }
-}
-
-globalThis.self = globalThis;
-globalThis.Image = StubImage;
-globalThis.document = {
-  createElementNS: () => new StubImage(),
-  createElement: () => ({ style: {} }),
-};
-globalThis.URL.createObjectURL = () => "blob:stub";
-globalThis.URL.revokeObjectURL = () => {};
-
-const { GLTFLoader, MeshoptDecoder } = await import("three-stdlib");
 
 const TARGETS = Object.values(manifest.scenery);
 
@@ -62,33 +35,20 @@ const BBOX_TOLERANCE = 0.01;
 const MIN_KEPT_RATIO = 0.03;
 const MAX_KEPT_RATIO = 0.9;
 
-const parse = (path) =>
-  new Promise((res, rej) => {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(
-      typeof MeshoptDecoder === "function" ? MeshoptDecoder() : MeshoptDecoder,
-    );
-    const buf = readFileSync(path);
-    loader.parse(
-      buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
-      "",
-      res,
-      rej,
-    );
-  });
-
 const measure = async (path) => {
-  const gltf = await parse(path);
+  const gltf = await loadScenery(path);
   gltf.scene.updateMatrixWorld(true);
 
   let meshes = 0;
   let vertices = 0;
+  let triangles = 0;
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
 
   gltf.scene.traverse((node) => {
     if (!node.isMesh) return;
     meshes++;
+    triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3;
     vertices += node.geometry.attributes.position.count;
     node.geometry.computeBoundingBox();
     const box = node.geometry.boundingBox
@@ -100,7 +60,7 @@ const measure = async (path) => {
     }
   });
 
-  return { meshes, vertices, min, max };
+  return { meshes, vertices, triangles, min, max, scene: gltf.scene };
 };
 
 const fmt = (v) => v.map((n) => n.toFixed(3)).join(", ");
@@ -115,7 +75,15 @@ for (const { source, url: output } of TARGETS) {
 
     const problems = [];
 
-    if (after.meshes !== before.meshes) {
+    if (output === manifest.scenery.tree.url) {
+      const wood = after.scene.getObjectByName("OldCherryWood");
+      const flowers = after.scene.getObjectByName("OldCherryFlowers");
+      assert.ok(wood?.isMesh && wood.material.map && wood.material.vertexColors, "landmark bark is missing");
+      assert.ok(flowers?.isMesh && flowers.material.map && flowers.material.alphaTest > 0
+        && !flowers.material.transparent && flowers.material.vertexColors, "landmark flower cutouts are missing");
+      assert.equal(after.meshes, 2, "landmark tree draw-call budget");
+      assert.ok(after.triangles <= 22127, "landmark tree exceeds its previous triangle budget");
+    } else if (after.meshes !== before.meshes) {
       problems.push(`메시 수 ${before.meshes} → ${after.meshes}`);
     }
     // 간소화는 의도된 것이므로 정점 수가 같기를 요구하지 않는다. 다만
@@ -160,6 +128,50 @@ for (const { source, url: output } of TARGETS) {
   } catch (error) {
     failed++;
     console.log(`✖ ${name} — 로딩 실패: ${error?.message ?? error}`);
+  }
+}
+
+// The renderer extracts geometry by name and applies one shared root matrix.
+// Check that decoding retains metre-space parts, and both LODs cover the crown.
+const treesToCheck = [
+  { url: manifest.broadleaf.url, forms: manifest.broadleaf.forms, nearBudget: 26000, farBudget: 7800, tolerance: .20 },
+  { url: manifest.forest.url, forms: manifest.forest.cherry.forms, nearBudget: 16000, farBudget: 2600, tolerance: .16 },
+  { url: manifest.forest.url, forms: manifest.forest.pine.forms, nearBudget: 6500, farBudget: 490, tolerance: .40 },
+];
+const decodedTrees = new Map();
+for (const { url, forms, nearBudget, farBudget, tolerance } of treesToCheck) {
+  try {
+    if (!decodedTrees.has(url)) decodedTrees.set(url, await loadScenery(assetPath(url)));
+    const trees = decodedTrees.get(url);
+    assert.equal(trees.scenes.length, 2);
+    for (const form of forms) {
+      const totals = [0, 0], foliage = [];
+      for (const [level, scene] of trees.scenes.entries()) {
+        for (const part of ["Wood", "Foliage"]) {
+          const mesh = scene.getObjectByName(form + part + (level ? "Far" : ""));
+          assert.ok(mesh?.isMesh && mesh.material.map && mesh.material.vertexColors, form + part);
+          assert.ok(mesh.matrix.equals(new Matrix4()), "parts must share an identity local transform");
+          const geometry = mesh.geometry;
+          for (const attribute of ["normal", "color", "uv"])
+            assert.equal(geometry.attributes[attribute].count, geometry.attributes.position.count, form + attribute);
+          geometry.computeBoundingBox();
+          totals[level] += geometry.index.count / 3;
+          if (part === "Foliage") {
+            assert.ok(mesh.material.alphaTest > 0 && !mesh.material.transparent, "foliage uses a cutout silhouette");
+            foliage.push(geometry.boundingBox);
+          } else {
+            assert.ok(geometry.boundingBox.min.y <= 0 && geometry.boundingBox.min.y > -.3, "roots meet the ground plane");
+          }
+        }
+      }
+      assert.ok(totals[0] < nearBudget && totals[1] < Math.min(farBudget, totals[0] * .30), form + " tree geometry budget");
+      for (const edge of ["min", "max"])
+        assert.ok(foliage[0][edge].distanceTo(foliage[1][edge]) < tolerance, form + " foliage silhouettes diverged");
+      console.log(`✔ ${form} · ${totals[0]} → ${totals[1]} triangles`);
+    }
+  } catch (error) {
+    failed++;
+    console.log(`✖ ${url} — ${error.message}`);
   }
 }
 

@@ -5,7 +5,10 @@ export class FrameQualityMonitor {
   private samples: number[] = [];
   private slowSeconds = 0;
   private fastSeconds = 0;
+  private skipNextDelta = false;
   reset(warmup = 3) {
+    // The first frame after the tab reappears can include all the hidden time.
+    this.skipNextDelta = true;
     this.warmup = warmup;
     this.elapsed = 0;
     this.samples = [];
@@ -13,8 +16,12 @@ export class FrameQualityMonitor {
     this.fastSeconds = 0;
   }
   sample(delta: number, visible: boolean) {
-    if (!visible || !Number.isFinite(delta) || delta <= 0 || delta > 0.5) {
+    if (!visible || !Number.isFinite(delta) || delta <= 0) {
       this.reset();
+      return null;
+    }
+    if (this.skipNextDelta) {
+      this.skipNextDelta = false;
       return null;
     }
     if (this.warmup > 0) {
@@ -38,7 +45,10 @@ export class FrameQualityMonitor {
       this.slowSeconds >= 3 ? -1 : this.fastSeconds >= 30 ? 1 : 0;
     this.elapsed = 0;
     this.samples = [];
-    if (direction !== 0) this.reset(5);
+    if (direction !== 0) {
+      this.slowSeconds = 0;
+      this.fastSeconds = 0;
+    }
     return {
       frameMs,
       p95FrameMs,

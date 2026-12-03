@@ -7,7 +7,7 @@ import { BambooPlacement, ZoneLayout } from "./types";
  */
 
 // 군락 중심 주위로 결정적(비랜덤) 지터를 준 줄기들을 생성
-const clump = (
+export const bambooClump = (
   cx: number,
   cz: number,
   count: number,
@@ -35,25 +35,25 @@ export const BAMBOO_GROVE: ZoneLayout = {
   // 공터(33,31)를 둘러싸는 군락 배치 — 군락 사이 2m+ 통로 유지
   bamboo: [
     // 북쪽 벽
-    ...clump(24, 21, 6, 1),
-    ...clump(29, 19.5, 7, 2),
-    ...clump(35, 20, 6, 3),
-    ...clump(41, 21.5, 7, 4),
+    ...bambooClump(24, 21, 6, 1),
+    ...bambooClump(29, 19.5, 7, 2),
+    ...bambooClump(35, 20, 6, 3),
+    ...bambooClump(41, 21.5, 7, 4),
     // 동쪽 벽
-    ...clump(45, 26, 6, 5),
-    ...clump(47, 32, 7, 6),
-    ...clump(45.5, 38, 6, 7),
+    ...bambooClump(45, 26, 6, 5),
+    ...bambooClump(47, 32, 7, 6),
+    ...bambooClump(45.5, 38, 6, 7),
     // 남쪽 벽
-    ...clump(41, 43, 7, 8),
-    ...clump(34.5, 45, 6, 9),
-    ...clump(28, 43.5, 7, 10),
-    ...clump(22.5, 40, 6, 11),
+    ...bambooClump(41, 43, 7, 8),
+    ...bambooClump(34.5, 45, 6, 9),
+    ...bambooClump(28, 43.5, 7, 10),
+    ...bambooClump(22.5, 40, 6, 11),
     // 서쪽 (입구 양옆)
-    ...clump(20.5, 33.5, 5, 12),
-    ...clump(21, 23.5, 5, 13),
+    ...bambooClump(20.5, 33.5, 5, 12),
+    ...bambooClump(21, 23.5, 5, 13),
     // 공터 안 포인트 군락
-    ...clump(37.5, 27, 4, 14),
-    ...clump(28.5, 35.5, 4, 15),
+    ...bambooClump(37.5, 27, 4, 14),
+    ...bambooClump(28.5, 35.5, 4, 15),
   ],
 
   rocks: [
@@ -89,7 +89,7 @@ export const BAMBOO_GROVE: ZoneLayout = {
 
   grassPatches: [
     // 대숲 특유의 짙은 초록 바닥
-    { x: 33, z: 32, width: 30, depth: 28, color: "#7dcc5e", opacity: 0.45 },
+    { x: 33, z: 32, width: 30, depth: 28, cover: "bamboo", color: "#7dcc5e", opacity: 0.45 },
   ],
 
   dirtPatches: [
