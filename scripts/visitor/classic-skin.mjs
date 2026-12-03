@@ -8,15 +8,8 @@ const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 
-// Keep the brush attached low on the rump. Its weight drops the middle
-// before the distal rings curl out to the side and back up.
-function brushCenter(t) {
-  return new Vector3(
-    0.73 * t * t - 0.075 * Math.sin(Math.PI * t),
-    0.69 - 0.18 * Math.sin(Math.PI * t) + 0.50 * t * t,
-    -0.58 - 1.54 * t - 0.095 * Math.sin(Math.PI * t),
-  );
-}
+// Mesh and hip sockets must move together so the pad rolls about its ankle.
+export const hindPawSetback = 0.32;
 
 export async function loadClassicMesh(source) {
   const json = structuredClone(source.json);
@@ -72,6 +65,7 @@ export function fitClassicSkin(classic, jointNames) {
   const joints = new Uint8Array(points.length * 4);
   const weights = new Float32Array(points.length * 4);
   const flankWeights = new Float32Array(points.length);
+  const oldBrush = new Uint8Array(points.length);
   const boneId = new Map(jointNames.map((name, i) => [name, i]));
   const soleHeight = 0.0368976; // Plant height in the village locomotion clips' bind pose.
   const padMinimum = [Infinity, Infinity];
@@ -139,7 +133,7 @@ export function fitClassicSkin(classic, jointNames) {
       (1 - head) *
       (1 - tail);
     flankWeights[i] = flank;
-    const radius = 0.495 + 0.072 * Math.sin(Math.PI * smooth(0.3, 1.39, y));
+    const radius = 0.465 + 0.065 * Math.sin(Math.PI * smooth(0.3, 1.39, y));
     const ellipse = Math.hypot(x / radius, (z - 0.48) / 0.51);
     if (flank > 0 && ellipse > 0) {
       const inset = flank * (1 - 1 / ellipse);
@@ -153,43 +147,30 @@ export function fitClassicSkin(classic, jointNames) {
     const belly = Math.exp(-(((y - 0.69) / 0.30) ** 2));
     const ribcage = Math.exp(-(((y - 1.10) / 0.18) ** 2));
     px *= 1 + body * (0.075 * belly - 0.045 * ribcage);
-    pz += body * belly * smooth(0.02, 0.40, pz) * 0.035;
+    pz += body * belly * smooth(0.02, 0.40, pz) * 0.015;
     const thighVolume = Math.exp(-(((y - 0.39) / 0.12) ** 2));
     const ankleTaper = Math.exp(-(((y - 0.20) / 0.085) ** 2));
     const hindLeg = body * smooth(0.13, 0.24, y) * (1 - smooth(0.47, 0.65, y));
     px += hindLeg * (px - sign * 0.32) * (0.11 * thighVolume - 0.28 * ankleTaper);
     pz += hindLeg * (pz - 0.19) * (0.08 * thighVolume - 0.22 * ankleTaper);
 
-    // Reshape each cross-section around the curved axis of the brush. Its
-    // striped coat stays attached as the broad middle narrows into a round tip.
-    const tailDepth = Math.max(0, -z - 0.08);
-    let depth = tailDepth,
-      radialX = x,
-      radialY = y - (0.69 + 0.32 * Math.sin(Math.PI * 0.56 * Math.min(1, depth / 1.28)));
-    // Reshape the old brush's blunt end into a round cap in polar
-    // coordinates. Even vertices from the same end plane receive distinct depths.
-    if (tail > 0 && depth > 0.8) {
-      const radius = Math.hypot(radialX / 0.51, radialY / 0.48);
-      const theta = Math.atan2((depth - 0.8) / 0.48, radius);
-      const cap = smooth(0.8, 1.01, depth);
-      depth += cap * (0.8 + 0.48 * Math.sin(theta) - depth);
-      const scale = 1 + cap * (Math.cos(theta) / Math.max(1e-6, radius) - 1);
-      radialX *= scale;
-      radialY *= scale;
-    }
-    const t = Math.min(1, depth / 1.28);
-    const follow = tail * smooth(0.0, 0.19, t);
-    if (follow > 0) {
-      const center = brushCenter(t);
-      const tangent = brushCenter(Math.min(1, t + 0.001)).sub(brushCenter(Math.max(0, t - 0.001))).normalize();
-      const across = new Vector3(-tangent.z, 0, tangent.x).normalize();
-      const up = new Vector3().crossVectors(across, tangent);
-      const girth = 0.94 - 0.11 * smooth(0.03, 0.36, t) + 0.10 * Math.sin(Math.PI * t)
-        - 0.31 * smooth(0.48, 1, t);
-      center.addScaledVector(across, radialX * girth).addScaledVector(up, radialY * girth);
-      px += follow * (center.x - x);
-      py += follow * (center.y - y);
-      pz += follow * (center.z - (z - 0.5));
+    // Place the ankle under the trunk and keep a soft haunch around it.
+    // Blend up the thigh rather than pulling the belly back with the feet.
+    const limbDepth = pz;
+    pz += 0.075 * body * (1 - smooth(-0.33, 0, pz)) *
+      smooth(0.38, 0.57, py) * (1 - smooth(0.73, 0.98, py));
+    const outerThigh = body * smooth(0.20, 0.43, side) * smooth(0.17, 0.38, py) * (1 - smooth(0.49, 0.82, py));
+    py += 0.055 * outerThigh;
+    px += (px - sign * 0.34) * pad * 0.075;
+    // The new closed brush starts inside this cut, beneath the rump fur.
+    oldBrush[i] = Number(tail > 0.45 && z < -0.12);
+    const rootBlend = tail * smooth(0.015, 0.12, -z);
+    px *= 1 - 0.40 * rootBlend;
+    py += (0.735 - py) * 0.40 * rootBlend;
+    if (oldBrush[i]) {
+      px = 0;
+      py = 0.735;
+      pz = -0.48;
     }
     position.set([px, py, pz], 3 * i);
     if (y < 0.08) padMinimum[Number(x > 0)] = Math.min(padMinimum[Number(x > 0)], py);
@@ -199,20 +180,13 @@ export function fitClassicSkin(classic, jointNames) {
       if (value > 1e-7) influences.set(name, (influences.get(name) ?? 0) + value);
     };
     const limb = x < 0 ? ".L" : ".R";
-    // The old bind assigns every tail vertex to Tail1. Distribute it along
-    // three joints, with a short pelvis blend at its attachment.
-    const onTail = tail * smooth(0.0, 0.2, tailDepth);
-    const second = smooth(0.24, 0.65, tailDepth),
-      third = smooth(0.72, 1.08, tailDepth);
-    add("tail.01", onTail * (1 - second));
-    add("tail.02", onTail * second * (1 - third));
-    add("tail.03", onTail * third);
     add("head", head);
-    const trunk = Math.max(0, 1 - head - onTail);
+    const trunk = 1 - head;
     const outer = smooth(0.03, 0.44, Math.abs(px)),
-      rear = 1 - smooth(-0.22, 0.15, pz);
+      rear = 1 - smooth(-0.22, 0.15, limbDepth);
     const centerAnchor = 1 - (1 - smooth(0, 0.34, Math.abs(px))) * smooth(0.13, 0.53, py);
     const onLeg = (1 - smooth(0.21 + 0.1 * outer, 0.55 + 0.16 * outer, py)) * centerAnchor * (1 - tail);
+    position[3 * i + 2] -= hindPawSetback * trunk * onLeg;
     const thigh = smooth(0.24, 0.63, py + 0.055 * rear);
     const foot = 1 - smooth(0.137 + 0.032 * toe, 0.536 + 0.015 * toe, py + 0.042 * rear);
     add("leg" + limb, trunk * onLeg * (1 - foot) * thigh);
@@ -232,5 +206,5 @@ export function fitClassicSkin(classic, jointNames) {
   for (const [i, { x, y }] of points.entries()) {
     position[i * 3 + 1] += (soleHeight - padMinimum[Number(x > 0)]) * (1 - smooth(0.1, 0.36, y));
   }
-  return { position, joints, weights, flankWeights };
+  return { position, joints, weights, flankWeights, oldBrush };
 }

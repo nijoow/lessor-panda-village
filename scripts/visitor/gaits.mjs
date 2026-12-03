@@ -120,8 +120,8 @@ function swingArm(arm, elbow, hand, phase, side, running) {
   // backswing and the forepaw catches up on the way forward.
   const wave = phase * 2 * Math.PI + 0.29;
   const swing = -Math.cos(wave);
-  const upper = rad((running ? -11 : 1) + swing * (running ? 48 : 35));
-  const bend = rad((running ? 59 : 34) + (running ? 12 : 7) * -Math.cos(wave - 0.48));
+  const upper = rad((running ? -10 : -6) + swing * (running ? 44 : 30));
+  const bend = rad((running ? 51 : 27) + (running ? 10 : 6) * -Math.cos(wave - 0.48));
   // Begin from bind rotations each time to retain natural axial roll.
   arm.quaternion.copy(arm.userData.rest);
   elbow.quaternion.copy(elbow.userData.rest);
@@ -133,14 +133,17 @@ function swingArm(arm, elbow, hand, phase, side, running) {
   aim(elbow, hand, direction(upper + bend, 0.22 - 0.27 * reach));
 }
 
-// Bring the mittens forward from the hip and turn them slightly toward the belly.
-function restForepaws(bones, amount) {
+// The upper arm falls just behind the shoulder. A small elbow bend brings
+// the wrist back to the side seam, with the mitten lower than the elbow.
+function restForepaws(bones, amount, breath) {
+  if (amount <= 0) return;
   for (const [suffix, side] of [["L", -1], ["R", 1]]) {
-    for (const [joint, lift, tuck] of [["arm", 18, 9], ["forearm", 26, 22]]) {
-      const bone = bones.get(joint + "." + suffix);
-      const turn = new Quaternion().setFromAxisAngle(vertical, rad(-side * tuck * amount));
-      turn.multiply(rotationX(rad(-lift * amount)));
-      setWorldOrientation(bone, turn.multiply(orientation(bone)));
+    const arm = bones.get("arm." + suffix), elbow = bones.get("forearm." + suffix), hand = bones.get("hand." + suffix);
+    for (const [bone, child, spread, depth] of [[arm, elbow, 0.61, -0.19], [elbow, hand, 0.21, 0.14]]) {
+      const native = bone.quaternion.clone();
+      aim(bone, child, new Vector3(side * spread, -1, depth + 0.026 * breath));
+      bone.quaternion.slerp(native, 1 - amount);
+      bone.updateWorldMatrix(false, true);
     }
   }
 }
@@ -287,7 +290,7 @@ export function bakeVisitorGaits(source) {
         let amount = 1;
         if (clip.name === "RepaSitDown") amount = 1 - MathUtils.smoothstep(phase, 0, 0.5);
         if (clip.name === "RepaStandUp") amount = MathUtils.smoothstep(phase, 0.5, 1);
-        restForepaws(bones, amount);
+        restForepaws(bones, amount, clip.name === "RepaIdle" ? Math.sin(phase * 2 * Math.PI) : 0);
       }
       for (const ch of channels.filter((ch) => ch.changed)) {
         const value = ch.value.clone();

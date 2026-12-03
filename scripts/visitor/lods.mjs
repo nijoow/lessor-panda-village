@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { bakeDistancePaletteUVs } from "./classic-atlas.mjs";
+import { brushSilhouetteAnchors, brushVertexKey } from "./classic-brush.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
 import { triangles, validatePlayerLod } from "../lib/player-lod.mjs";
@@ -50,10 +51,14 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const locks = new Uint8Array(position.getCount());
   // Retain the support pads and the UV samples in the eyes, including the small catchlights.
   const soleY = position.getMin([])[1];
+  const brushAnchors = brushSilhouetteAnchors();
   for (let i = 0; i < locks.length; i++) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
     if (Math.abs(Math.abs(positions[3 * i]) - .248) < .064 &&
       Math.abs(positions[3 * i + 1] - 1.92) < .066 && positions[3 * i + 2] > .5) locks[i] = 1;
+    const x = positions[3 * i], y = positions[3 * i + 1], z = positions[3 * i + 2];
+    if (palette && Math.abs(Math.abs(x) - 0.601) < 0.081 && Math.abs(y - 2.46) < 0.097 && z > 0) locks[i] = 1;
+    if (palette && z < -0.49 && brushAnchors.has(brushVertexKey(x, y, z))) locks[i] = 1;
   }
   // The visitor now rocks from the heel onto the toe. Lock the low points of
   // that curved contact surface in every sampled pitch on both hind paws.

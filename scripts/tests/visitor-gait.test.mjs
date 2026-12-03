@@ -4,8 +4,9 @@ import { AnimationMixer, Quaternion, Vector3 } from "three";
 import modelUrls from "../../src/constants/visitorLods.json" with { type: "json" };
 import locomotion from "../../src/constants/playerLocomotion.json" with { type: "json" };
 import { loadPlayerRig, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
+import { brushFrame } from "../visitor/classic-brush.mjs";
 
-test("the idle visitor holds both forepaws forward with a relaxed elbow", async () => {
+test("the idle visitor rests its mittens beside the hips with soft elbows", async () => {
   const { scene, animations } = await loadPlayerRig(modelUrls.near);
   const mixer = new AnimationMixer(scene);
   const idle = animations.find((clip) => clip.name === "RepaIdle");
@@ -18,9 +19,43 @@ test("the idle visitor holds both forepaws forward with a relaxed elbow", async 
       const shoulder = position("arm"), elbow = position("forearm"), wrist = position("hand");
       const upper = elbow.clone().sub(shoulder), lower = wrist.clone().sub(elbow);
       const bend = (upper.angleTo(lower) * 180) / Math.PI;
-      assert.ok(bend > 55 && bend < 85, "the elbow should remain softly folded");
-      assert.ok(wrist.z > shoulder.z + 0.16, "the wrist should rest in front of the torso");
-      assert.ok(Math.abs(wrist.y - elbow.y) < 0.065, "the forepaw should rest near elbow height");
+      assert.ok(bend > 12 && bend < 34, "the elbow should have a small bend");
+      assert.ok(Math.abs(wrist.z - shoulder.z) < 0.075, "the hand should follow the side of the body");
+      assert.ok(elbow.y - wrist.y > 0.15, "the paw should hang beneath the elbow");
+      assert.ok(Math.abs(wrist.x) > Math.abs(shoulder.x) + 0.055, "the paw should clear the chest");
+    }
+  }
+});
+
+test("the idle visitor's silhouette balances over its supporting pads throughout the breath", async () => {
+  const { scene, animations } = await loadPlayerRig(modelUrls.near);
+  const mixer = new AnimationMixer(scene), body = scene.getObjectByName("ClassicVisitorBody");
+  const idle = animations.find(clip => clip.name === "RepaIdle");
+  mixer.clipAction(idle).play();
+  for (const [level, url] of Object.entries(modelUrls)) {
+    if (level !== "near") body.geometry = (await loadPlayerRig(url)).scene.getObjectByName(body.name).geometry;
+    const { index, attributes: { position } } = body.geometry;
+    const feet = weightedFeet(scene);
+    for (const phase of [0, 0.25, 0.5, 0.75]) {
+      mixer.setTime(idle.duration * phase);
+      scene.updateMatrixWorld(true);
+      const p = Array.from({length: position.count}, (_, i) => body.getVertexPosition(i, new Vector3()).applyMatrix4(body.matrixWorld));
+      // A uniform-density volume centroid checks the visual balance of the actual skin, including the tail.
+      let volume = 0, moment = 0;
+      const cross = new Vector3();
+      for (let i = 0; i < index.count; i += 3) {
+        const a = p[index.getX(i)], b = p[index.getX(i+1)], c = p[index.getX(i+2)];
+        const v = a.dot(cross.crossVectors(b, c));
+        volume += v; moment += v * (a.z + b.z + c.z) / 4;
+      }
+      const center = moment / volume;
+      for (const pad of feet) {
+        const floor = Math.min(...pad.map(([,i]) => p[i].y));
+        const contact = pad.map(([,i]) => p[i]).filter(v => v.y < floor + 0.025).map(v => v.z);
+        const heel = Math.min(...contact), toe = Math.max(...contact);
+        assert.ok(center > heel + 0.025 && center < toe - 0.025,
+          `${level} center ${center.toFixed(3)} must sit inside pad ${heel.toFixed(3)} to ${toe.toFixed(3)}`);
+      }
     }
   }
 });
@@ -205,26 +240,34 @@ for (const [level, url] of Object.entries(modelUrls)) {
   });
 }
 
-test("the tail keeps its full middle, lateral curve and raised tapered tip at every distance", async () => {
+test("the brush has round cross-sections, a full middle and a rounded cap at every distance", async () => {
   for (const [detail, url] of Object.entries(modelUrls)) {
     const { scene } = await loadPlayerRig(url);
-    const positions = scene.getObjectByName("ClassicVisitorBody").geometry.attributes.position;
-    // Cross-sections through the root, the full brush and the tip.
-    const sections = [[-1.05, -0.90], [-1.59, -1.40], [-2.16, -2.04]].map(([back, front]) => {
-      const xs = [], ys = [];
-      for (let i = 0; i < positions.count; i++) {
-        if (positions.getZ(i) <= back || positions.getZ(i) >= front) continue;
-        xs.push(positions.getX(i));
-        ys.push(positions.getY(i));
+    const { index, attributes: { position } } = scene.getObjectByName("ClassicVisitorBody").geometry;
+    const vertices = Array.from({length: position.count}, (_, i) => new Vector3().fromBufferAttribute(position, i));
+    const radii = [0.32, 0.52, 0.72, 0.90, 0.96].map(t => {
+      const { center, tangent, across, up } = brushFrame(t);
+      const cut = [], hit = new Vector3(), plane = tangent.dot(center);
+      for (let i = 0; i < index.count; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          const a = vertices[index.getX(i+j)], b = vertices[index.getX(i+(j+1)%3)];
+          const da = tangent.dot(a)-plane, db = tangent.dot(b)-plane;
+          if ((da > 0) === (db > 0) || da === db) continue;
+          hit.lerpVectors(a, b, da / (da-db)).sub(center);
+          if (hit.length() < 0.40) cut.push([hit.dot(across), hit.dot(up)]);
+        }
       }
-      assert.ok(xs.length >= 6, detail + " must retain each brush section");
-      const left = Math.min(...xs), right = Math.max(...xs);
-      return { width: right - left, x: (left + right) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      assert.ok(cut.length >= 12, detail + " brush has a closed section");
+      const diameters = Array.from({length: 12}, (_, i) => {
+        const angle = i * Math.PI / 12;
+        const coordinates = cut.map(([x,y]) => x*Math.cos(angle) + y*Math.sin(angle));
+        return Math.max(...coordinates)-Math.min(...coordinates);
+      });
+      assert.ok(Math.max(...diameters) / Math.min(...diameters) < 1.15, `${detail} brush flattens at ${t}`);
+      return Math.max(...diameters) / 2;
     });
-    const [base, middle, tip] = sections;
-    assert.ok(middle.width > base.width * 1.2 && middle.width > tip.width * 1.35, detail + " brush should taper");
-    assert.ok(Math.abs(middle.y - base.y) < 0.15 && tip.y > middle.y + 0.18, detail + " tip should turn upward");
-    assert.ok(tip.x - base.x > 0.32, detail + " brush should sweep clear of the hind paws");
+    assert.ok(radii[1] > 0.27 && radii[2] > 0.25 && radii[3] > radii[4], detail + " brush should taper smoothly");
+    assert.ok(radii[4] > 0.12 && radii[4] < radii[1]*0.76, detail + " brush should have a rounded tip");
   }
 });
 
@@ -236,8 +279,8 @@ test("the end of the striped brush follows its base with a measurable delay", as
   const sections = [[], []];
   for (let i = 0; i < bind.count; i++) {
     const z = bind.getZ(i);
-    if (z > -0.97 && z < -0.9) sections[0].push(i);
-    if (z < -1.98) sections[1].push(i);
+    if (z > -0.95 && z < -0.86) sections[0].push(i);
+    if (z < -1.77) sections[1].push(i);
   }
   assert.ok(sections.every((s) => s.length > 8));
   const mixer = new AnimationMixer(scene),

@@ -11,8 +11,34 @@ const width = 2048,
   y0 = 8;
 export const classicBodyU = height / width;
 const armTileY = y0 + tile + 12;
+const brushTileY = armTileY + tile + 12;
 export function armUV(u, t) {
   return [(x0 + 1 + u * (tile - 2)) / width, (armTileY + 1 + t * (tile - 2)) / height];
+}
+
+export function brushUV(u, t) {
+  return [(x0 + 1 + u * (tile - 2)) / width, (brushTileY + 1 + t * (tile - 2)) / height];
+}
+
+function brushPatch() {
+  const pixels = Buffer.alloc(tile * tile * 3);
+  const chestnut = [133, 64, 39], copper = [218, 139, 75];
+  for (let y = 0; y < tile; y++) {
+    const t = MathUtils.clamp((y - 1) / (tile - 2), 0, 1);
+    for (let x = 0; x < tile; x++) {
+      const azimuth = 2 * Math.PI * (x - 1) / (tile - 2);
+      // Rings wrap the surface. Lighting, including along the underside, comes from the world.
+      const wave = Math.cos(2 * Math.PI * (3.7 * t + 0.09) + 0.15 * Math.sin(azimuth + 4 * t));
+      const band = MathUtils.smoothstep(wave, -0.58, 0.49);
+      const nap = 1.5 * Math.sin(13 * azimuth + 129 * t) * Math.cos(7 * azimuth - 85 * t);
+      const tip = MathUtils.smoothstep(t, 0.89, 0.98);
+      for (let c = 0; c < 3; c++) {
+        const ring = MathUtils.lerp(copper[c], chestnut[c], band);
+        pixels[(y * tile + x) * 3 + c] = Math.round(MathUtils.lerp(ring, copper[c] + 8, tip) + nap);
+      }
+    }
+  }
+  return pixels;
 }
 
 function forepawPatch() {
@@ -33,7 +59,7 @@ function forepawPatch() {
         bean(0.5, 0.877, 0.031, 0.031),
         bean(0.578, 0.861, 0.029, 0.028),
       );
-      const fur = [63 + 37 * mitten + nap, 36 + 24 * mitten + nap, 31 + 17 * mitten + nap];
+      const fur = [108 - 26 * mitten + nap, 60 - 13 * mitten + nap, 43 - 6 * mitten + nap];
       pixels.set(
         fur.map((v, k) => Math.round(MathUtils.lerp(v, [161, 103, 88][k], pads * 0.86))),
         (y * tile + x) * 3,
@@ -85,6 +111,7 @@ export async function packClassicAtlas({ data, width: oldWidth, height: oldHeigh
       { input: body, raw: { width: height, height, channels: 3 }, left: 0, top: 0 },
       { input: palette, raw: { width: tile, height: tile, channels: 3 }, left: x0, top: y0 },
       { input: forepawPatch(), raw: { width: tile, height: tile, channels: 3 }, left: x0, top: armTileY },
+      { input: brushPatch(), raw: { width: tile, height: tile, channels: 3 }, left: x0, top: brushTileY },
     ])
     .jpeg({ quality: 94, chromaSubsampling: "4:4:4", mozjpeg: true })
     .toBuffer();
