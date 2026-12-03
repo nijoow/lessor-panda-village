@@ -462,7 +462,7 @@ body { font-family: var(--village-body-font); }
 .chat-close svg { width: 14px; height: 14px; }
 .chat-connection { padding: 1px 11px 6px; font-size: 12px; color: var(--glass-muted); }
 
-@media (max-width: 650px) {
+@media (max-width: 740px) {
   .village-tools, .minimap-dock { top: calc(var(--hud-edge) + 47px); }
   .movement-hint { margin-top: 59px; }
   .zone-toast { top: calc(var(--hud-edge) + 99px); }
@@ -470,6 +470,8 @@ body { font-family: var(--village-body-font); }
     max-height: calc(100dvh - var(--hud-edge) - var(--hud-bottom) - 99px);
   }
   main:has(.village-tools [aria-expanded="true"]) :is(.minimap-dock, .movement-hint, .zone-toast) { visibility: hidden; }
+}
+@media (max-width: 650px) {
   .guide-close { width: 44px; height: 44px; }
   .minimap-dock { width: 100px; }
   .map-toggle, .minimap-link { white-space: nowrap; }
