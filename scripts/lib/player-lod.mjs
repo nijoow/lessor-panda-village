@@ -13,12 +13,12 @@ export const triangles = (json) =>
       ),
     0,
   );
-export function validatePlayerLod(original, document) {
+export function validatePlayerLod(original, document, meshNode = manifest.player.meshNode) {
   const { json } = document;
   if (
     !json.nodes.some(
       (node) =>
-        node.name === manifest.player.meshNode && node.skin !== undefined,
+        node.name === meshNode && node.skin !== undefined,
     )
   )
     throw new Error("LOD runtime mesh node is missing");

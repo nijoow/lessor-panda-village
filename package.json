@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "visitor:rebuild": "node scripts/build-classic-visitor.mjs",
     "player:rebuild": "node scripts/rebuild-player-model.mjs",
     "player:validate": "node scripts/validate-player-model.mjs",
     "scenery:optimize": "node scripts/optimize-scenery-glb.mjs",
