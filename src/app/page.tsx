@@ -103,6 +103,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   const [isAssetsReady, setIsAssetsReady] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
   const [entryComplete, setEntryComplete] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const progress = useVillageEntryProgress(canvasReady, isAssetsReady);
   const [sceneUnavailable, setSceneUnavailable] = useState(false);
   const {
@@ -158,7 +159,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
 
   const isGuestbookOpen = useGuestbookStore((state) => state.isOpen);
   const inputLocked =
-    !entryComplete || isChatFocused || isGuestbookOpen || sceneUnavailable;
+    !entryComplete || isChatFocused || isGuestbookOpen || guideOpen || sceneUnavailable;
 
   return (
     <main className="w-full h-full relative overflow-hidden bg-[#b9c28d]">
@@ -216,6 +217,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
             writeError={noteError}
           />
           <WorldHUD
+            onGuideOpenChange={setGuideOpen}
             onlineCount={
               connectionStatus === "connected" ? remotePlayerIds.length + 1 : 0
             }

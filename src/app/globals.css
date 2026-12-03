@@ -359,17 +359,31 @@ body { font-family: var(--village-body-font); }
 .movement-hint { margin: 6px auto 0; width: fit-content; border-radius: 999px; padding: 4px 9px; background: rgb(26 48 39 / 78%); color: #fffbea; font-size: 13px; line-height: 1.4; }
 .zone-toast { position: absolute; inset-inline: 0; top: calc(var(--hud-edge) + 78px); z-index: 40; display: flex; justify-content: center; pointer-events: none; }
 .settings-dock, .inventory-dock { position: absolute; right: var(--hud-side); top: var(--hud-edge); }
-.settings-dock { z-index: 50; }
+.settings-dock { z-index: 50; display: flex; align-items: flex-start; gap: 6px; }
 .settings-trigger { min-width: 44px; padding: 0 12px; }
 .settings-trigger, .inventory-count, .chat-trigger, .emote-dock { border-radius: 999px; }
-.settings-panel { position: absolute; right: 0; margin-top: 7px; padding: 17px; width: min(276px,calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; --glass-tint: rgb(25 45 39 / 83%); overscroll-behavior: contain; }
+.settings-panel { position: absolute; top: 100%; right: 0; margin-top: 7px; padding: 17px; width: min(276px,calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; --glass-tint: rgb(25 45 39 / 83%); overscroll-behavior: contain; }
 .settings-panel h2, .collection-heading h2 { font-size: 19px; font-weight: 700; line-height: 1.3; letter-spacing: -.012em; }
 .settings-status { margin: 4px 0 9px; font-size: 13px; color: var(--glass-muted); }
 .hud-row { justify-content: space-between; width: 100%; padding: 0 4px; text-align: left; border-bottom: 1px solid var(--glass-rule); font-size: 14px; }
 .sound-label { display: inline-flex; align-items: center; gap: 6px; }
 .sound-label svg { width: 18px; height: 18px; }
 .sound-value { color: #d3e9cb; font-size: 13px; font-weight: 700; }
-.controls-guide { margin-top: 12px; font-size: 13px; line-height: 1.65; color: var(--glass-muted); }
+.guide-panel { width: min(326px, calc(100vw - 2 * var(--hud-side))); max-height: calc(100dvh - var(--hud-edge) - var(--hud-bottom) - 100px); }
+.guide-heading, .guide-controls > div, .guide-activities li { display: flex; align-items: center; }
+.guide-heading { justify-content: space-between; }
+.guide-close { display: grid; place-items: center; width: 36px; height: 36px; margin: -5px -5px -5px 0; border-radius: 50%; }
+.guide-close:hover { background: rgb(255 255 246 / 12%); }
+.guide-close svg { width: 16px; height: 16px; }
+.guide-controls { margin: 8px 0 12px; }
+.guide-controls > div { justify-content: space-between; gap: 10px; padding: 5px 0; line-height: 1.5; }
+.guide-controls dt { flex: none; font-size: 13px; color: var(--glass-muted); }
+.guide-controls dd { font-size: 13px; text-align: right; word-break: keep-all; }
+.guide-controls kbd { display: inline-block; font-size: 11px; }
+.guide-panel h3 { padding-top: 11px; border-top: 1px solid var(--glass-rule); font-size: 15px; }
+.guide-activities { display: grid; gap: 6px; margin-top: 7px; }
+.guide-activities li { gap: 8px; font-size: 13px; line-height: 1.5; }
+.guide-activities svg { width: 15px; height: 15px; flex: none; color: #e5d9b4; }
 .touch-guide { display: none; }
 @media (pointer: coarse), (hover: none) and (pointer: fine) {
   :root:not([data-village-input="keys"]) .mouse-guide { display: none; }
@@ -440,6 +454,10 @@ body { font-family: var(--village-body-font); }
 .chat-connection { padding: 1px 11px 6px; font-size: 12px; color: var(--glass-muted); }
 
 @media (max-width: 650px) {
+  .settings-dock { left: var(--hud-side); justify-content: space-between; pointer-events: none; }
+  .settings-dock > * { pointer-events: auto; }
+  .guide-panel { right: auto; left: 0; }
+  .guide-close { width: 44px; height: 44px; }
   .minimap-dock { width: 100px; top: calc(var(--hud-edge) + 47px); }
   .map-toggle, .minimap-link { white-space: nowrap; }
   .minimap-link { font-size: 13px; }
