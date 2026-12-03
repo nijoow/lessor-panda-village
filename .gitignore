@@ -45,9 +45,8 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 
-# Share the maintained project document.
-docs/*
-!docs/architecture.md
+# Local project notes
+/docs/
 
 # Claude Code 로컬 설정 (local only)
 .claude/

@@ -1,6 +1,7 @@
-# 래서판다 빌리지
+# 레파빌리지
 
-닉네임을 정해 3D 마을을 산책하고, 다른 방문자와 쪽지 및 실시간 채팅으로 소통할 수 있는 웹 프로젝트입니다.
+- 레파와 레미가 일상을 보내는 강가 마을을 산책하는 3D 웹 게임
+- 방문자가 남긴 쪽지와 실시간 채팅으로 소통
 
 [마을 둘러보기](https://lessor-panda-village.vercel.app)
 
@@ -13,15 +14,18 @@
 
 ## 주요 기능
 
-- 걷기, 달리기, 점프, 벤치 앉기
-- 인사, 춤, 죽순 수확
-- 방명록 및 실시간 채팅
-- 그래픽 품질 자동 및 수동 조절
-- 서버 연결이 끊겨도 불러온 마을 산책 가능
+- 추천 이름을 고르거나 직접 지은 닉네임으로 입장하는 빨간 목수건의 래서판다 방문객
+- 걷기·달리기·점프·벤치 앉기
+- 레파·레미의 일상과 인사, 강 건너 대잎 쉼터 산책
+- 산책하며 찾은 기념품 4종은 이 브라우저의 가방에 보관
+- 대나무 숲에서 죽순 수확
+- 방명록·실시간 채팅
+- 그래픽 품질 자동·수동 조절
+- 서버 연결이 끊겨도 불러온 마을 산책
 
-## 기술 스택
+## 기술
 
-Next.js, React, TypeScript, React Three Fiber, Three.js, Zustand, Supabase, Tailwind CSS
+Next.js · React · TypeScript · React Three Fiber · Three.js · Zustand · Supabase · Tailwind CSS
 
 ## 실행
 
@@ -30,16 +34,13 @@ pnpm install
 pnpm dev
 ```
 
-- Node.js 22 이상 환경이 필요합니다.
-- 채팅과 쪽지 기능을 쓰려면 `.env.local`에 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`를 설정하고 Supabase 익명 로그인을 활성화해야 합니다. 환경 변수 없이도 마을 화면 자체는 실행할 수 있습니다.
-- DB 변경 사항은 `supabase/migrations`에 추가해 클라이언트보다 먼저 적용합니다.
+- Node.js 22 이상
+- 채팅과 쪽지를 사용하려면 `.env.local`에 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`를 설정하고 Supabase 익명 로그인을 활성화
+- 환경변수 없이 마을 화면만 실행 가능
+- DB 변경은 `supabase/migrations`에 추가하고 클라이언트보다 먼저 적용
 
-## 개발 명령
+## 개발
 
-- `pnpm lint`: 린트 검사
-- `pnpm test:client`: 클라이언트 테스트
-- `pnpm test:world-db`: 격리 DB에서 권한 검사
-- `pnpm build`: 프로덕션 빌드
-- `pnpm world:verify`: 통합 검증 (테스트 환경 전용)
-
-[코드 구조와 에셋 처리](docs/architecture.md)
+- `pnpm lint`, `pnpm test:client`, `pnpm build`로 코드와 빌드를 검증한다.
+- `pnpm test:world-db`는 격리 DB에서 권한을 검사한다. `pnpm world:verify`는 실제 계정을 생성하므로 테스트용 Supabase 프로젝트에서 실행한다.
+- `pnpm visitor:rebuild`는 방문객의 원본 리그에서 근거리·중거리·원거리 모델을 다시 만든다. `pnpm scenery:optimize`는 경관 모델을 생성하고 검증한다.
