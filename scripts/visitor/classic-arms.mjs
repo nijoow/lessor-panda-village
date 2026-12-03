@@ -19,13 +19,22 @@ const stations = [
   [0.993, 0.805, 0.247, 0.078, 0.061],
   [1.011, 0.798, 0.255, 0, 0],
 ];
+export const armLengthScale = 0.78;
+const shoulderAnchor = new Vector3(0.498, 1.124, 0);
 const centers = new CatmullRomCurve3(
-  stations.map((s) => new Vector3(...s.slice(0, 3))),
+  stations.map(([x,y,z], i) => {
+    const p = new Vector3(x,y,z);
+    if (i < 2) return p;
+    return p.sub(shoulderAnchor).multiplyScalar(armLengthScale).add(shoulderAnchor);
+  }),
   false,
   "catmullrom",
 );
 const radii = new CatmullRomCurve3(
-  stations.map((s) => new Vector3(s[3], s[4], 0)),
+  stations.map((s,i) => {
+    const fill = i >= 5 && i <= 7 ? 0.014 : 0;
+    return new Vector3(0.89*s[3]+fill, 0.91*s[4]+fill, 0);
+  }),
   false,
   "catmullrom",
 );

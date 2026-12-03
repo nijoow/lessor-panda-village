@@ -8,18 +8,18 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 // Model-space positions on the visitor GLB, facing +Z.
 export function buildVisitorSatchelGeometry(compact = false) {
   const path = new CatmullRomCurve3([
-    new Vector3(-0.12, 1.10, -0.21), new Vector3(0.09, 1.14, -0.19),
-    new Vector3(0.27, 1.21, -0.064), new Vector3(0.44, 1.28, 0.095),
-    new Vector3(0.43, 1.28, 0.265), new Vector3(0.38, 1.23, 0.349),
-    new Vector3(0.22, 1.13, 0.479), new Vector3(0.02, 1.03, 0.584),
-    new Vector3(-0.18, 0.94, 0.558), new Vector3(-0.34, 0.86, 0.510),
-    new Vector3(-0.50, 0.83, 0.360), new Vector3(-0.55, 0.85, 0.196),
-    new Vector3(-0.50, 0.90, 0.008), new Vector3(-0.52, 0.96, -0.12),
+    new Vector3(-0.12, 1.10, -0.426), new Vector3(0.09, 1.14, -0.419),
+    new Vector3(0.28, 1.23, -0.328), new Vector3(0.41, 1.29, -0.16),
+    new Vector3(0.424, 1.29, 0.046), new Vector3(0.38, 1.23, 0.176),
+    new Vector3(0.22, 1.13, 0.327), new Vector3(0.02, 1.03, 0.392),
+    new Vector3(-0.18, 0.94, 0.373), new Vector3(-0.34, 0.86, 0.301),
+    new Vector3(-0.455, 0.83, 0.195), new Vector3(-0.531, 0.85, 0.078),
+    new Vector3(-0.54, 0.90, -0.098), new Vector3(-0.49, 0.96, -0.23),
   ]);
   const bag = new Matrix4().compose(
-    new Vector3(-0.33, 0.95, -0.255),
+    new Vector3(-0.353, 0.94, -0.349),
     new Quaternion().setFromEuler(new Euler(0.31, 0.53, 0.06)),
-    new Vector3(1, 1, 1),
+    new Vector3(0.90, 0.91, 0.92),
   );
   const parts: BufferGeometry[] = [];
   function add(geometry: BufferGeometry, hex: string) {

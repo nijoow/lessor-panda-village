@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { bakeDistancePaletteUVs } from "./classic-atlas.mjs";
-import { brushSilhouetteAnchors, brushVertexKey } from "./classic-brush.mjs";
+import { brushFrame } from "./classic-body.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
 import { triangles, validatePlayerLod } from "../lib/player-lod.mjs";
@@ -49,16 +49,46 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const position = primitive.getAttribute("POSITION");
   const positions = position.getArray();
   const locks = new Uint8Array(position.getCount());
+  const indicesByJoint = new Map();
+  const joints = primitive.getAttribute("JOINTS_0").getArray(), weights = primitive.getAttribute("WEIGHTS_0").getArray();
   // Retain the support pads and the UV samples in the eyes, including the small catchlights.
   const soleY = position.getMin([])[1];
-  const brushAnchors = brushSilhouetteAnchors();
   for (let i = 0; i < locks.length; i++) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
     if (Math.abs(Math.abs(positions[3 * i]) - .248) < .064 &&
       Math.abs(positions[3 * i + 1] - 1.92) < .066 && positions[3 * i + 2] > .5) locks[i] = 1;
     const x = positions[3 * i], y = positions[3 * i + 1], z = positions[3 * i + 2];
     if (palette && Math.abs(Math.abs(x) - 0.601) < 0.081 && Math.abs(y - 2.46) < 0.097 && z > 0) locks[i] = 1;
-    if (palette && z < -0.49 && brushAnchors.has(brushVertexKey(x, y, z))) locks[i] = 1;
+    if (palette && Math.abs(Math.abs(x)-0.21)<0.074 && Math.abs(y-2.15)<0.058 && z>0.40) locks[i]=1;
+    for (let k=0; k<4; k++) {
+      const w=weights[4*i+k], joint=joints[4*i+k];
+      if (!w) continue;
+      if (!indicesByJoint.has(joint)) indicesByJoint.set(joint, { scores: Array(6).fill(-Infinity), vertices: Array(6) });
+      const { scores, vertices }=indicesByJoint.get(joint);
+      for (let axis=0; axis<6; axis++) {
+        const score=w+0.018*positions[3*i+(axis>>1)]*(axis%2 ? -1 : 1);
+        if (score>scores[axis]) { scores[axis]=score; vertices[axis]=i; }
+      }
+    }
+  }
+  // A plain-colored forearm still needs vertices driven by its own joint after decimation.
+  for (const { vertices } of indicesByJoint.values()) for (const i of vertices) locks[i]=1;
+  if (palette) {
+    // Keep a few points around each cross-section of the welded brush, including the root.
+    for (const t of [0.21,0.32,0.44,0.55,0.66,0.77,0.87,0.92,0.955,0.978,0.99]) {
+      const { center, tangent, across, up } = brushFrame(t);
+      const best = Array(12).fill(Infinity), chosen = Array(12).fill(-1);
+      for (let i=0; i<locks.length; i++) {
+        const x=positions[3*i]-center.x, y=positions[3*i+1]-center.y, z=positions[3*i+2]-center.z;
+        const along=x*tangent.x+y*tangent.y+z*tangent.z, distance=Math.hypot(x,y,z);
+        if (Math.abs(along)>0.06 || distance>0.42 || distance<0.048) continue;
+        const angle=Math.atan2(x*up.x+y*up.y+z*up.z,x*across.x+y*across.y+z*across.z);
+        const spacing=Math.PI/6, sector=Math.round(angle/spacing), slot=(sector+12)%12;
+        const error=Math.abs(along)+0.25*Math.abs(angle-sector*spacing);
+        if (error<best[slot]) { best[slot]=error; chosen[slot]=i; }
+      }
+      for (const i of chosen) if (i>=0) locks[i]=1;
+    }
   }
   // The visitor now rocks from the heel onto the toe. Lock the low points of
   // that curved contact surface in every sampled pitch on both hind paws.

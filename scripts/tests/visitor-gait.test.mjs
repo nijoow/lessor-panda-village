@@ -4,7 +4,7 @@ import { AnimationMixer, Quaternion, Vector3 } from "three";
 import modelUrls from "../../src/constants/visitorLods.json" with { type: "json" };
 import locomotion from "../../src/constants/playerLocomotion.json" with { type: "json" };
 import { loadPlayerRig, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
-import { brushFrame } from "../visitor/classic-brush.mjs";
+import { brushFrame } from "../visitor/classic-body.mjs";
 
 test("the idle visitor rests its mittens beside the hips with soft elbows", async () => {
   const { scene, animations } = await loadPlayerRig(modelUrls.near);
@@ -21,7 +21,7 @@ test("the idle visitor rests its mittens beside the hips with soft elbows", asyn
       const bend = (upper.angleTo(lower) * 180) / Math.PI;
       assert.ok(bend > 12 && bend < 34, "the elbow should have a small bend");
       assert.ok(Math.abs(wrist.z - shoulder.z) < 0.075, "the hand should follow the side of the body");
-      assert.ok(elbow.y - wrist.y > 0.15, "the paw should hang beneath the elbow");
+      assert.ok((elbow.y - wrist.y) / lower.length() > 0.87, "the short paw should hang beneath the elbow");
       assert.ok(Math.abs(wrist.x) > Math.abs(shoulder.x) + 0.055, "the paw should clear the chest");
     }
   }
@@ -57,6 +57,39 @@ test("the idle visitor's silhouette balances over its supporting pads throughout
           `${level} center ${center.toFixed(3)} must sit inside pad ${heel.toFixed(3)} to ${toe.toFixed(3)}`);
       }
     }
+  }
+});
+
+test("the rump and brush share a closed skin, with tapered hips and round hind paws at every distance", async () => {
+  for (const [detail, url] of Object.entries(modelUrls)) {
+    const { scene } = await loadPlayerRig(url);
+    const { index, attributes: { position } } = scene.getObjectByName("ClassicVisitorBody").geometry;
+    const neighbors = Array.from({ length: position.count }, () => new Set());
+    for (let i=0; i<index.count; i+=3) {
+      const triangle=[index.getX(i),index.getX(i+1),index.getX(i+2)];
+      for (let k=0; k<3; k++) {
+        const a=triangle[k], b=triangle[(k+1)%3];
+        neighbors[a].add(b); neighbors[b].add(a);
+      }
+    }
+    let tip=0;
+    for (let i=1; i<position.count; i++) if (position.getZ(i)<position.getZ(tip)) tip=i;
+    const visited=new Set([tip]), pending=[tip];
+    while (pending.length) {
+      for (const i of neighbors[pending.pop()]) if (!visited.has(i)) { visited.add(i); pending.push(i); }
+    }
+    const skin=[...visited].map(i => new Vector3().fromBufferAttribute(position,i));
+    const width=points=>Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x));
+    for (const side of [-1,1]) {
+      const foot=skin.filter(p=>p.y<0.19 && p.x*side>0);
+      assert.ok(foot.length>=12, detail+" must connect the brush to both soles");
+      const depth=Math.max(...foot.map(p=>p.z))-Math.min(...foot.map(p=>p.z));
+      assert.ok(width(foot)>depth*0.77, detail+" should have a wide, compact paw");
+    }
+    const middle=skin.filter(p=>p.y>=0.83 && p.y<=1.02 && p.z>-0.2);
+    const hips=skin.filter(p=>p.y>=0.46 && p.y<=0.54 && p.z>-0.2);
+    assert.ok(width(hips)<width(middle)*0.93, detail+" should taper from ribcage to legs");
+    assert.ok(Math.max(...middle.map(p=>p.z))<0.41, detail+" belly should follow the chest in profile");
   }
 });
 
@@ -276,12 +309,15 @@ test("the end of the striped brush follows its base with a measurable delay", as
   const body = scene.getObjectByName("ClassicVisitorBody"),
     hips = scene.getObjectByName("hips");
   const bind = body.geometry.attributes.position;
-  const sections = [[], []];
-  for (let i = 0; i < bind.count; i++) {
-    const z = bind.getZ(i);
-    if (z > -0.95 && z < -0.86) sections[0].push(i);
-    if (z < -1.77) sections[1].push(i);
-  }
+  const sections = [0.31,0.90].map(t => {
+    const { center, tangent } = brushFrame(t);
+    const indices = [], p = new Vector3();
+    for (let i=0; i<bind.count; i++) {
+      p.fromBufferAttribute(bind,i).sub(center);
+      if (p.length()<0.37 && Math.abs(tangent.dot(p))<0.06) indices.push(i);
+    }
+    return indices;
+  });
   assert.ok(sections.every((s) => s.length > 8));
   const mixer = new AnimationMixer(scene),
     p = new Vector3();
@@ -305,6 +341,7 @@ test("the end of the striped brush follows its base with a measurable delay", as
     const [base, tip] = motion.map((xs) => xs.indexOf(Math.max(...xs)));
     const lag = (tip - base + 64) % 64;
     assert.ok(lag >= 2 && lag < 14);
-    assert.ok(Math.max(...motion[1]) - Math.min(...motion[1]) > 0.35);
+    const sweep = Math.max(...motion[1]) - Math.min(...motion[1]);
+    assert.ok(sweep > 0.35, `${name}: brush tip swept ${sweep.toFixed(3)} model units`);
   }
 });

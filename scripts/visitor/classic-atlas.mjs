@@ -11,31 +11,39 @@ const width = 2048,
   y0 = 8;
 export const classicBodyU = height / width;
 const armTileY = y0 + tile + 12;
-const brushTileY = armTileY + tile + 12;
+const coatTileY = armTileY + tile + 12;
+const clothTileY = coatTileY + tile + 12;
 export function armUV(u, t) {
   return [(x0 + 1 + u * (tile - 2)) / width, (armTileY + 1 + t * (tile - 2)) / height];
 }
 
-export function brushUV(u, t) {
-  return [(x0 + 1 + u * (tile - 2)) / width, (brushTileY + 1 + t * (tile - 2)) / height];
+export function bodyUV(pigment, pads, brushLength) {
+  const v = 0.12*(1-pads) + 0.86*brushLength;
+  return [(x0 + 1 + pigment * (tile - 2)) / width, (coatTileY + 1 + v * (tile - 2)) / height];
 }
 
-function brushPatch() {
+export function kerchiefUV(heightOnFold, fold) {
+  return [(x0 + 1 + heightOnFold * (tile - 2)) / width, (clothTileY + 1 + (fold + 1) * 0.5 * (tile - 2)) / height];
+}
+
+function coatPatch(cloth = false) {
   const pixels = Buffer.alloc(tile * tile * 3);
-  const chestnut = [133, 64, 39], copper = [218, 139, 75];
+  const colors = [[49, 33, 32], [75, 48, 41], [104, 66, 50], [136, 77, 50], [189, 111, 62], [226, 152, 86]];
   for (let y = 0; y < tile; y++) {
-    const t = MathUtils.clamp((y - 1) / (tile - 2), 0, 1);
     for (let x = 0; x < tile; x++) {
-      const azimuth = 2 * Math.PI * (x - 1) / (tile - 2);
-      // Rings wrap the surface. Lighting, including along the underside, comes from the world.
-      const wave = Math.cos(2 * Math.PI * (3.7 * t + 0.09) + 0.15 * Math.sin(azimuth + 4 * t));
-      const band = MathUtils.smoothstep(wave, -0.58, 0.49);
-      const nap = 1.5 * Math.sin(13 * azimuth + 129 * t) * Math.cos(7 * azimuth - 85 * t);
-      const tip = MathUtils.smoothstep(t, 0.89, 0.98);
-      for (let c = 0; c < 3; c++) {
-        const ring = MathUtils.lerp(copper[c], chestnut[c], band);
-        pixels[(y * tile + x) * 3 + c] = Math.round(MathUtils.lerp(ring, copper[c] + 8, tip) + nap);
-      }
+      const u = MathUtils.clamp((x-1)/(tile-2), 0, 1), v = MathUtils.clamp((y-1)/(tile-2), 0, 1);
+      // Stripes are sampled in the texture along the welded brush's arc.
+      // Interpolating the final stripe colors between vertices would blur and facet their edges.
+      const t = MathUtils.clamp((v-0.12)/0.86,0,1);
+      const phase = 2*Math.PI*(3.4*t+0.02) + 0.19*Math.sin(5*u+3*t);
+      const ring = MathUtils.smoothstep(Math.cos(phase), -0.46, 0.49);
+      const copper = 0.94 - 0.34*ring*(1-MathUtils.smoothstep(t,0.87,0.98));
+      const f = MathUtils.lerp(u,copper,MathUtils.smoothstep(t,0.13,0.35))*(colors.length-1);
+      const i = Math.min(colors.length-2, Math.floor(f));
+      const hem = Math.exp(-(((u-0.055)/0.025)**2));
+      const rgb = cloth ? [157+17*v+15*hem, 48+7*v+9*hem, 45+6*v+6*hem] : colors[i].map((c,k) =>
+        MathUtils.lerp(MathUtils.lerp(c, colors[i+1][k], f-i), [166, 108, 94][k], Math.max(0,1-v/0.12)));
+      pixels.set(rgb.map(Math.round), (y*tile+x)*3);
     }
   }
   return pixels;
@@ -111,7 +119,8 @@ export async function packClassicAtlas({ data, width: oldWidth, height: oldHeigh
       { input: body, raw: { width: height, height, channels: 3 }, left: 0, top: 0 },
       { input: palette, raw: { width: tile, height: tile, channels: 3 }, left: x0, top: y0 },
       { input: forepawPatch(), raw: { width: tile, height: tile, channels: 3 }, left: x0, top: armTileY },
-      { input: brushPatch(), raw: { width: tile, height: tile, channels: 3 }, left: x0, top: brushTileY },
+      { input: coatPatch(), raw: { width: tile, height: tile, channels: 3 }, left: x0, top: coatTileY },
+      { input: coatPatch(true), raw: { width: tile, height: tile, channels: 3 }, left: x0, top: clothTileY },
     ])
     .jpeg({ quality: 94, chromaSubsampling: "4:4:4", mozjpeg: true })
     .toBuffer();

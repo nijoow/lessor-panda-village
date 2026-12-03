@@ -1,5 +1,4 @@
-// Preserve the classic face and coat, fit the sculpt and free-moving forepaws,
-// and bake the visitor's strides onto the village's nine-action skeleton.
+// Fit the visitor's marked face and plush body to the village's nine-action rig.
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,10 +9,10 @@ import { accessorInfo, encodeGlb, parseGlb, readComponent, readGlb, writeGlb } f
 import { buildVisitorLods } from "./visitor/lods.mjs";
 import { bakeVisitorGaits } from "./visitor/gaits.mjs";
 import { classicBodyU, packClassicAtlas } from "./visitor/classic-atlas.mjs";
-import { buildClassicArms } from "./visitor/classic-arms.mjs";
-import { buildClassicBrush } from "./visitor/classic-brush.mjs";
+import { armLengthScale, buildClassicArms } from "./visitor/classic-arms.mjs";
+import { buildClassicBody, buildKerchief } from "./visitor/classic-body.mjs";
 import { buildClassicCoat } from "./visitor/classic-coat.mjs";
-import { loadClassicMesh, fitClassicSkin, hindPawSetback } from "./visitor/classic-skin.mjs";
+import { loadClassicMesh, fitClassicHead, hindPawSetback } from "./visitor/classic-skin.mjs";
 
 const fromCli = createRequire(import.meta.resolve("@gltf-transform/cli"));
 const { MeshoptSimplifier } = fromCli("meshoptimizer");
@@ -24,10 +23,11 @@ const { json, bin } = rig,
   primitive = mesh.primitives[0];
 const jointNames = json.skins[0].joints.map((i) => json.nodes[i].name);
 const arms = buildClassicArms(jointNames);
-const brush = buildClassicBrush(jointNames);
+const fur = buildClassicBody(jointNames);
+const scarf = buildKerchief(jointNames);
 const original = await loadClassicMesh(classic);
 const albedo = await buildClassicCoat(classic, original);
-const { position, joints, weights, flankWeights, oldBrush } = fitClassicSkin(original, jointNames);
+const { position, joints, weights, belowCollar } = fitClassicHead(original, jointNames);
 
 // UV islands on the original scan can share a physical vertex. Use one rest
 // position, skin and area-weighted normal there so movement cannot open a seam.
@@ -49,9 +49,7 @@ for (let k = 0; k < original.indices.length; k += 3) {
   const ia = original.indices[k],
     ib = original.indices[k + 1],
     ic = original.indices[k + 2];
-  // The first fan of triangles closes the rump. Past the fan all removed
-  // brush vertices coincide inside the new root, so the faces are degenerate.
-  if (oldBrush[weld[ia]] + oldBrush[weld[ib]] + oldBrush[weld[ic]] >= 2) continue;
+  if (belowCollar[weld[ia]] + belowCollar[weld[ib]] + belowCollar[weld[ic]] >= 2) continue;
   bodyIndices.push(ia, ib, ic);
   a.fromArray(position, 3 * ia);
   b.fromArray(position, 3 * ib);
@@ -70,12 +68,6 @@ for (let i = 0; i < weld.length; i++) {
     continue;
   }
   a.fromArray(normal, 3 * j).normalize();
-  if (flankWeights[j] > 0) {
-    b.fromArray(position, 3 * j);
-    // Smooth the revealed side as one coat surface across the old wrist crease.
-    b.set(b.x / 0.55 ** 2, (b.y - 0.83) * 0.8, (b.z + 0.02) / 0.51 ** 2).normalize();
-    a.lerp(b, flankWeights[j]).normalize();
-  }
   a.toArray(normal, 3 * i);
 }
 
@@ -84,20 +76,12 @@ const imageBytes = await packClassicAtlas(albedo);
 const uv = original.texcoords;
 for (let i = 0; i < uv.length; i += 2) uv[i] *= classicBodyU;
 const locks = new Uint8Array(original.points.length);
-// Preserve the face samples and the plantar surface when simplifying the scan.
+// Preserve the eye samples when simplifying the face.
 for (let i = 0; i < locks.length; i++) {
   if (Math.abs(Math.abs(position[3 * i]) - 0.248) < 0.068 &&
       Math.abs(position[3 * i + 1] - 1.92) < 0.07 && position[3 * i + 2] > 0.5) locks[i] = 1;
 }
-for (const side of [-1, 1]) {
-  let low = Infinity;
-  for (let i = 0; i < locks.length; i++) if (position[3 * i] * side > 0) low = Math.min(low, position[3 * i + 1]);
-  for (let i = 0; i < locks.length; i++)
-    if (position[3 * i] * side > 0 && position[3 * i + 1] < low + 0.0002) locks[i] = 1;
-}
-// Keep silhouette and skin gradients at the knees even on
-// broad, uniformly colored triangles where UV error alone is almost zero.
-const fields = ["head", "spine", "leg", "shin", "foot"];
+const fields = ["head", "spine"];
 const stride = fields.length + 2,
   metrics = new Float32Array(original.points.length * stride);
 for (let i = 0; i < original.points.length; i++) {
@@ -110,6 +94,20 @@ for (let i = 0; i < original.points.length; i++) {
     if (field >= 0) metrics[start + 2 + field] += weights[4 * i + k];
   }
 }
+const furPositions = Float32Array.from(fur.position);
+const pawLocks = Uint8Array.from({ length: furPositions.length / 3 }, (_, i) => Number(furPositions[3*i+1] < 0.081));
+const [furIndices] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(fur.indices), furPositions, 3,
+  Float32Array.from(fur.uv), 2, [1, 1], pawLocks, 5600 * 3, 0.009);
+const [furMap, furCount] = MeshoptSimplifier.compactMesh(furIndices);
+for (const [key, size] of [["position",3],["normal",3],["joints",4],["weights",4],["uv",2]]) {
+  const packed = new Array(furCount * size);
+  for (let i=0; i<furMap.length; i++) if (furMap[i] !== 0xffffffff) {
+    for (let k=0; k<size; k++) packed[furMap[i]*size+k] = fur[key][i*size+k];
+  }
+  fur[key] = packed;
+}
+fur.indices = furIndices;
+const additions = [fur, arms, scarf];
 const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
   Uint32Array.from(bodyIndices),
   position,
@@ -118,13 +116,17 @@ const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
   stride,
   [0.16, 0.16, ...fields.map(() => 0.18)],
   locks,
-  18000 * 3 - arms.indices.length - brush.indices.length,
+  18000 * 3 - additions.reduce((sum, part) => sum + part.indices.length, 0),
   0.017,
 );
 const [remap, bodyCount] = MeshoptSimplifier.compactMesh(reduced);
-const brushOffset = bodyCount + arms.position.length / 3;
-const count = brushOffset + brush.position.length / 3;
-const nearIndices = Uint16Array.from([...reduced, ...arms.indices.map(i => bodyCount + i), ...brush.indices.map(i => brushOffset + i)]);
+let count = bodyCount;
+const assembled = [...reduced];
+for (const part of additions) {
+  for (const i of part.indices) assembled.push(count+i);
+  count += part.position.length / 3;
+}
+const nearIndices = Uint16Array.from(assembled);
 if (count > 65535 || nearIndices.length > 19600 * 3) throw Error("Classic visitor exceeds the near geometry budget");
 const changed = new Map();
 function compact(data, stride, attribute) {
@@ -132,8 +134,11 @@ function compact(data, stride, attribute) {
   for (let i = 0; i < remap.length; i++) {
     if (remap[i] !== 0xffffffff) packed.set(data.subarray(i * stride, (i + 1) * stride), remap[i] * stride);
   }
-  packed.set(arms[attribute], bodyCount * stride);
-  packed.set(brush[attribute], brushOffset * stride);
+  let offset = bodyCount * stride;
+  for (const part of additions) {
+    packed.set(part[attribute], offset);
+    offset += part[attribute].length;
+  }
   return packed;
 }
 function setAttribute(name, packed, stride) {
@@ -171,6 +176,13 @@ const inverseBinds = Float32Array.from({ length: bind.accessor.count * 16 }, (_,
 const rest = (name) => new Matrix4().fromArray(inverseBinds, 16 * jointNames.indexOf(name)).invert();
 const shift = new Matrix4().makeTranslation(0, 0, -hindPawSetback);
 for (const side of [".L", ".R"]) {
+  const shoulder = new Vector3().setFromMatrixPosition(rest("arm" + side));
+  for (const segment of ["forearm", "hand"]) {
+    const name = segment + side, matrix = rest(name);
+    const shortened = new Vector3().setFromMatrixPosition(matrix).sub(shoulder).multiplyScalar(armLengthScale).add(shoulder);
+    matrix.setPosition(shortened).invert().toArray(inverseBinds, 16 * jointNames.indexOf(name));
+    json.nodes[id(name)].translation = json.nodes[id(name)].translation.map(x => x * armLengthScale);
+  }
   json.nodes[id("leg" + side)].translation[2] -= hindPawSetback;
   for (const segment of ["leg", "shin", "foot"]) {
     const name = segment + side;
@@ -225,13 +237,24 @@ json.buffers[0].byteLength = size;
 const model = parseGlb(encodeGlb({ json, bin: Buffer.concat(chunks) }));
 // Standing support is under the pelvis. On the bench, slide the sockets
 // forward with the haunches so both pads reach the existing footstool.
+const shortenedTracks = new Set();
 for (const clip of model.json.animations) {
-  if (clip.name === "RepaSit") continue;
   for (const channel of clip.channels) {
     const target = channel.target;
-    if (target.path !== "translation" || !/^leg\.[LR]$/.test(model.json.nodes[target.node].name)) continue;
+    if (target.path !== "translation") continue;
+    const name = model.json.nodes[target.node].name;
     const sampler = clip.samplers[channel.sampler];
     const times = accessorInfo(model, sampler.input), values = accessorInfo(model, sampler.output);
+    if (/^(forearm|hand)\.[LR]$/.test(name)) {
+      if (shortenedTracks.has(sampler.output)) continue;
+      shortenedTracks.add(sampler.output);
+      for (let i=0; i<values.accessor.count; i++) for(let k=0; k<3; k++)
+        model.bin.writeFloatLE(readComponent(values,i,k)*armLengthScale,values.offset+i*values.stride+4*k);
+      for (const bound of ["min","max"]) if (values.accessor[bound])
+        values.accessor[bound] = values.accessor[bound].map(v => v * armLengthScale);
+      continue;
+    }
+    if (clip.name === "RepaSit" || !/^leg\.[LR]$/.test(name)) continue;
     const last = times.accessor.count - 1, start = readComponent(times, 0, 0);
     const duration = readComponent(times, last, 0) - start;
     let lo = Infinity, hi = -Infinity;

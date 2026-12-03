@@ -164,7 +164,7 @@ function swingBrush(bones, phase, clip) {
       yaw = 0;
       pitch = [3, 7, 10][i] * airborne * Math.sin(cycle - 0.65 * i);
     } else {
-      yaw = [5.4, 7.2, 9.5][i] * Math.sin(cycle - lag) * (running ? 1.18 : 1);
+      yaw = [7.0, 9.8, 12.8][i] * Math.sin(cycle - lag) * (running ? 1.18 : 1);
       pitch = [1.9, 2.8, 4.1][i] * Math.sin(2 * cycle - 0.62 * i + 0.30) * (running ? 1.22 : 1);
     }
     const swing = new Quaternion().setFromAxisAngle(vertical, rad(yaw)).multiply(rotationX(rad(pitch)));
@@ -257,7 +257,7 @@ export function bakeVisitorGaits(source) {
           const swing = Math.max(0, (t - stance) / (1 - stance));
           // The faster roll crosses more support vertices between samples. A small
           // pad compression centers the interpolation error around the ground.
-          const clearance = (running ? 0.075 : 0.088) * Math.sin(Math.PI * swing) ** 2 - (running ? 0.00038 : 0.0002);
+          const clearance = (running ? 0.075 : 0.088) * Math.sin(Math.PI * swing) ** 2 - (running ? 0.00015 : 0.0002);
           const target = footTarget(bone("foot"), soles[side], angle, clearance);
           const rolled = rotationX(angle).multiply(orientation(bone("foot")));
           return { side, bone, t, target, rolled };
