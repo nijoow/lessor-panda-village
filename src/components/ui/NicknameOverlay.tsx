@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { motion, useIsPresent, useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import { VILLAGE_NAME } from "@/constants/villageBrand";
 import { createNicknameSuggestions } from "@/domain/nicknameSuggestions";
@@ -13,6 +13,7 @@ interface Props {
   initialNickname?: string;
   isSubmitting?: boolean;
   error?: string | null;
+  loading?: ReactNode;
 }
 
 export const NicknameOverlay = ({
@@ -20,6 +21,7 @@ export const NicknameOverlay = ({
   initialNickname = "",
   isSubmitting = false,
   error,
+  loading,
 }: Props) => {
   const [draft, setNickname] = useState<string | null>(null);
   const [firstSuggestion, setFirstSuggestion] = useState("");
@@ -36,9 +38,10 @@ export const NicknameOverlay = ({
   }, [initialNickname, draft, firstSuggestion]);
   const composing = useRef(false);
   const joining = useRef(false);
+  const present = useIsPresent();
   const reduceMotion = useReducedMotion();
   const name = parseNickname(nickname);
-  const canEnter = !isSubmitting && name !== null;
+  const canEnter = !loading && !isSubmitting && name !== null;
 
   const suggestNickname = () => {
     suggestions.current ??= createNicknameSuggestions();
@@ -47,6 +50,7 @@ export const NicknameOverlay = ({
 
   return (
     <motion.div
+      inert={!present}
       initial={false}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -74,60 +78,66 @@ export const NicknameOverlay = ({
             loading="eager"
           />
         </div>
-        <form
-          className="entry-form"
-          aria-labelledby="entry-title"
-          aria-busy={isSubmitting}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" &&
-                (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
-              event.preventDefault();
-            }
-          }}
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!canEnter || name === null || joining.current || composing.current) return;
-            joining.current = true;
-            try { await onJoin(name); } finally { joining.current = false; }
-          }}
-        >
+        <div className="entry-form">
           <h1 id="entry-title" className="village-wordmark">{VILLAGE_NAME}</h1>
-          <div className="entry-label-row">
-            <label htmlFor="village-nickname">닉네임</label>
-            <span aria-hidden="true">{textLength(nickname)} / {MAX_NICKNAME_LENGTH}</span>
-          </div>
-          <div className="entry-input-row">
-            <input
-              id="village-nickname"
-              type="text"
-              autoComplete="nickname"
-              value={nickname}
-              onCompositionStart={() => { composing.current = true; }}
-              onCompositionEnd={event => {
-                composing.current = false;
-                setNickname(truncateText(event.currentTarget.value, MAX_NICKNAME_LENGTH));
+          <div className="entry-card-body">
+            <form
+              className="entry-fields"
+              inert={Boolean(loading)}
+              aria-labelledby="entry-title"
+              aria-busy={isSubmitting}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" &&
+                    (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
+                  event.preventDefault();
+                }
               }}
-              onChange={event => setNickname(composing.current ? event.target.value : truncateText(event.target.value, MAX_NICKNAME_LENGTH))}
-              maxLength={MAX_NICKNAME_LENGTH * 2}
-              disabled={isSubmitting}
-              aria-describedby={error ? "nickname-limit village-entry-error" : "nickname-limit"}
-            />
-            <span id="nickname-limit" className="sr-only">최대 {MAX_NICKNAME_LENGTH}자</span>
-            <button type="button" className="entry-suggest" aria-label="이름 추천" onClick={suggestNickname} disabled={isSubmitting}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5" />
-              </svg>
-              <span>추천</span>
-            </button>
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!canEnter || name === null || joining.current || composing.current) return;
+                joining.current = true;
+                try { await onJoin(name); } finally { joining.current = false; }
+              }}
+            >
+              <div className="entry-label-row">
+                <label htmlFor="village-nickname">닉네임</label>
+                <span aria-hidden="true">{textLength(nickname)} / {MAX_NICKNAME_LENGTH}</span>
+              </div>
+              <div className="entry-input-row">
+                <input
+                  id="village-nickname"
+                  type="text"
+                  autoComplete="nickname"
+                  value={nickname}
+                  onCompositionStart={() => { composing.current = true; }}
+                  onCompositionEnd={event => {
+                    composing.current = false;
+                    setNickname(truncateText(event.currentTarget.value, MAX_NICKNAME_LENGTH));
+                  }}
+                  onChange={event => setNickname(composing.current ? event.target.value : truncateText(event.target.value, MAX_NICKNAME_LENGTH))}
+                  maxLength={MAX_NICKNAME_LENGTH * 2}
+                  disabled={isSubmitting}
+                  aria-describedby={error ? "nickname-limit village-entry-error" : "nickname-limit"}
+                />
+                <span id="nickname-limit" className="sr-only">최대 {MAX_NICKNAME_LENGTH}자</span>
+                <button type="button" className="entry-suggest" aria-label="이름 추천" onClick={suggestNickname} disabled={isSubmitting}>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5" />
+                  </svg>
+                  <span>추천</span>
+                </button>
+              </div>
+              {error && <p id="village-entry-error" role="alert">{error}</p>}
+              <button type="submit" className="entry-submit" disabled={!canEnter}>
+                {isSubmitting ? "들어가는 중…" : "마을 들어가기"}
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 12h15m-6-6 6 6-6 6" />
+                </svg>
+              </button>
+            </form>
+            {loading}
           </div>
-          {error && <p id="village-entry-error" role="alert">{error}</p>}
-          <button type="submit" className="entry-submit" disabled={!canEnter}>
-            {isSubmitting ? "들어가는 중…" : "마을 들어가기"}
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 12h15m-6-6 6 6-6 6" />
-            </svg>
-          </button>
-        </form>
+        </div>
       </div>
     </motion.div>
   );

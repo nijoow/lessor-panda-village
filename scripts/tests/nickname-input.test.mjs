@@ -45,9 +45,10 @@ function createHooks() {
 function setup(onJoin) {
   const hooks = createHooks(), frames = new Map();
   let frameId = 0;
+  let isPresent = true;
   const { NicknameOverlay } = loadSource("src/components/ui/NicknameOverlay.tsx", {
     react: hooks.react, "next/image": () => null,
-    "framer-motion": { motion: { div: "div" }, useReducedMotion: () => false },
+    "framer-motion": { motion: { div: "div" }, useIsPresent: () => isPresent, useReducedMotion: () => false },
   }, {
     requestAnimationFrame: fn => { frames.set(++frameId, fn); return frameId; },
     cancelAnimationFrame: id => frames.delete(id),
@@ -58,9 +59,11 @@ function setup(onJoin) {
       frames.clear();
       pending.forEach(fn => fn(0));
     },
-    render(initialNickname = "") {
-      const root = hooks.render(() => NicknameOverlay({ onJoin, initialNickname }));
+    render(initialNickname = "", { loading, exiting = false } = {}) {
+      isPresent = !exiting;
+      const root = hooks.render(() => NicknameOverlay({ onJoin, initialNickname, loading }));
       return {
+        root,
         input: findElement(root, e => e.type === "input").props,
         form: findElement(root, e => e.type === "form").props,
         suggest: findElement(root, e => e.type === "button" && e.props.type === "button").props,
@@ -206,6 +209,21 @@ test("joining through the form saves the exact name and a renamed returning visi
   assert.equal(returning.world().worldSession.userId, id);
   assert.equal(localStorage.getItem("panda-village:nickname"), renamed);
   assert.deepEqual([...returning.bag().owned], ["postcard"]);
+});
+
+test("the loading card preserves the entry artwork, prevents resubmission and releases input on exit", async () => {
+  const joined = [];
+  const ui = setup(async name => { joined.push(name); });
+  const idle = ui.render("도토리");
+  const waiting = ui.render("도토리", { loading: "마을 불러오는 중" });
+  const landscape = view => findElement(view.root, el => el.props.className === "entry-landscape");
+  assert.equal(landscape(waiting).props.src, landscape(idle).props.src);
+  assert.equal(idle.form.inert, false);
+  assert.equal(waiting.form.inert, true);
+  await waiting.form.onSubmit({ preventDefault() {} });
+  assert.deepEqual(joined, []);
+  assert.equal(waiting.root.props.inert, false);
+  assert.equal(ui.render("도토리", { loading: "100%", exiting: true }).root.props.inert, true);
 });
 
 test("composition Enter waits for committed Korean text and duplicate submissions share the same entry", async () => {

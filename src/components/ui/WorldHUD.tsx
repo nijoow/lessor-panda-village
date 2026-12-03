@@ -1,8 +1,9 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { MultiplayerConnectionStatus } from "@/types/multiplayer";
 import { VillageGlyph } from "./VillageGlyph";
+import { VillageGuide } from "./VillageGuide";
 import { SoundToggle } from "@/components/ui/SoundToggle";
 
 interface WorldHUDProps {
@@ -12,6 +13,7 @@ interface WorldHUDProps {
   offline?: boolean;
   isReconnecting?: boolean;
   onReconnect?: () => void;
+  onGuideOpenChange?: (open: boolean) => void;
 }
 
 const STATUS_LABELS: Record<MultiplayerConnectionStatus, string> = {
@@ -28,40 +30,59 @@ export const WorldHUD = ({
   offline = false,
   isReconnecting = false,
   onReconnect,
+  onGuideOpenChange,
 }: WorldHUDProps) => {
-  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<"guide" | "settings" | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const guideTrigger = useRef<HTMLButtonElement>(null);
+  const show = useCallback((next: typeof panel) => {
+    setPanel(next);
+    onGuideOpenChange?.(next === "guide");
+  }, [onGuideOpenChange]);
+
+  const dismiss = useCallback(() => {
+    const trigger = panel === "guide" ? guideTrigger : settingsTrigger;
+    show(null);
+    trigger.current?.focus({ preventScroll: true });
+  }, [panel, show]);
 
   useEffect(() => {
-    if (!open) return;
-    const closeOutside = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !containerRef.current?.contains(event.target)
-      )
-        setOpen(false);
+    if (!panel) return;
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) show(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && !event.isComposing && event.key === "Escape") dismiss();
     };
     window.addEventListener("pointerdown", closeOutside);
-    return () => window.removeEventListener("pointerdown", closeOutside);
-  }, [open]);
+    window.addEventListener("focusin", closeOutside);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("pointerdown", closeOutside);
+      window.removeEventListener("focusin", closeOutside);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [panel, show, dismiss]);
 
   return (
-    <div
-      ref={containerRef}
-      className="settings-dock"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          setOpen(false);
-          triggerRef.current?.focus();
-        }
-      }}
-    >
+    <div ref={containerRef} className="settings-dock">
       <button
-        ref={triggerRef}
+        ref={guideTrigger}
         type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
+        onClick={() => show(panel === "guide" ? null : "guide")}
+        aria-expanded={panel === "guide"}
+        aria-controls="village-guide"
+        className="hud-surface hud-action settings-trigger guide-trigger"
+      >
+        <VillageGlyph name="guide" />조작법
+      </button>
+      {panel === "guide" && <VillageGuide onClose={dismiss} />}
+      <button
+        ref={settingsTrigger}
+        type="button"
+        onClick={() => show(panel === "settings" ? null : "settings")}
+        aria-expanded={panel === "settings"}
         aria-controls="village-settings"
         className="hud-surface hud-action settings-trigger"
       >
@@ -71,7 +92,7 @@ export const WorldHUD = ({
         <VillageGlyph name="settings" />
         <span className="sr-only sm:not-sr-only">설정</span>
       </button>
-      {open && (
+      {panel === "settings" && (
         <section
           id="village-settings"
           aria-label="마을 설정"
@@ -97,10 +118,6 @@ export const WorldHUD = ({
           {children && (
             <div className="mt-1">{children}</div>
           )}
-          <p className="controls-guide">
-            <span className="mouse-guide">이동 WASD·방향키·바닥 우클릭<br />시점 마우스 드래그 · 달리기 Shift<br />점프 Space · 상호작용 E</span>
-            <span className="touch-guide">바닥을 눌러 걷기 · 드래그로 둘러보기</span>
-          </p>
         </section>
       )}
     </div>

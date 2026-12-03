@@ -7,6 +7,8 @@ import dynamic from "next/dynamic";
 
 import { PLAYER_KEYBOARD_MAP } from "@/constants/playerControls";
 import { NicknameOverlay } from "@/components/ui/NicknameOverlay";
+import { LoadingScreen } from "@/components/ui/LoadingScreen";
+import { useVillageEntryProgress } from "@/hooks/useVillageEntryProgress";
 import { VillageHeader } from "@/components/ui/VillageHeader";
 import { useVillageSession } from "@/hooks/useVillageSession";
 import { useGuestbook } from "@/hooks/useGuestbook";
@@ -24,7 +26,6 @@ const Scene = dynamic(
   () => import("@/components/Scene").then((mod) => mod.Scene),
   {
     ssr: false,
-    loading: () => <div className="w-full h-full bg-[#fdfaf6]" />,
   },
 );
 
@@ -33,12 +34,6 @@ const World = dynamic(
   {
     ssr: false,
   },
-);
-
-const LoadingScreen = dynamic(
-  () =>
-    import("@/components/ui/LoadingScreen").then((mod) => mod.LoadingScreen),
-  { ssr: false },
 );
 
 const ChatHUD = dynamic(
@@ -106,6 +101,10 @@ interface HomeContentProps {
 const HomeContent = ({ isNight }: HomeContentProps) => {
   const [isChatFocused, setIsChatFocused] = useState(false);
   const [isAssetsReady, setIsAssetsReady] = useState(false);
+  const [canvasReady, setCanvasReady] = useState(false);
+  const [entryComplete, setEntryComplete] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const progress = useVillageEntryProgress(canvasReady, isAssetsReady);
   const [sceneUnavailable, setSceneUnavailable] = useState(false);
   const {
     worldSession,
@@ -127,6 +126,8 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   useVillageInputHints(worldSession !== null);
 
   const { authenticated, canWriteNotes, canChat } = capabilities;
+  const handleCanvasReady = useCallback(() => setCanvasReady(true), []);
+  const finishEntry = useCallback(() => setEntryComplete(true), []);
   const handleWorldReady = useCallback(() => setIsAssetsReady(true), []);
 
   // 낮밤 전환 시 앰비언스(새소리↔풀벌레) 크로스페이드
@@ -156,20 +157,16 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
     { readOnly: !canWriteNotes },
   );
 
-  // 방명록 패널이 열려 있는 동안에도 플레이어 조작을 잠근다
   const isGuestbookOpen = useGuestbookStore((state) => state.isOpen);
   const inputLocked =
-    !isAssetsReady || isChatFocused || isGuestbookOpen || sceneUnavailable;
+    !entryComplete || isChatFocused || isGuestbookOpen || guideOpen || sceneUnavailable;
 
   return (
-    <main className="w-full h-full relative overflow-hidden bg-[#fdfaf6]">
-      {worldSession !== null && !sceneUnavailable && (
-        <LoadingScreen ready={isAssetsReady} />
-      )}
-
+    <main className="w-full h-full relative overflow-hidden bg-[#b9c28d]">
       <AnimatePresence>
-        {worldSession === null && (
+        {!entryComplete && !sceneUnavailable && (
           <NicknameOverlay
+            loading={worldSession && <LoadingScreen progress={progress} onComplete={finishEntry} />}
             initialNickname={savedNickname}
             isSubmitting={isEntering}
             error={entryError}
@@ -187,15 +184,17 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
         )}
       </AnimatePresence>
 
+      {worldSession !== null && (canChat || entryComplete || sceneUnavailable) && (
+        <ChatHUD
+          onSendMessage={broadcastChat}
+          onFocusChange={setIsChatFocused}
+          readOnly={!canChat}
+          aboveLoader={canChat && !entryComplete && !sceneUnavailable}
+          connectionHint={isEntering || connectionStatus === "connecting" ? "마을에 연결하는 중이야." : "지금은 오프라인이야. 설정에서 연결 상태를 확인해."}
+        />
+      )}
       {worldSession !== null && (
-        <>
-          <ChatHUD
-            onSendMessage={broadcastChat}
-            onFocusChange={setIsChatFocused}
-            readOnly={!canChat}
-            aboveLoader={canChat && !isAssetsReady && !sceneUnavailable}
-            connectionHint={isEntering || connectionStatus === "connecting" ? "마을에 연결하는 중이야." : "지금은 오프라인이야. 설정에서 연결 상태를 확인해."}
-          />
+        <div hidden={!entryComplete && !sceneUnavailable}>
           <InteractionPrompt />
           <EmoteBar />
           <ZoneBanner />
@@ -218,6 +217,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
             writeError={noteError}
           />
           <WorldHUD
+            onGuideOpenChange={setGuideOpen}
             onlineCount={
               connectionStatus === "connected" ? remotePlayerIds.length + 1 : 0
             }
@@ -229,7 +229,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
             <GraphicsSettings />
           </WorldHUD>
           <VillageHeader isNight={isNight} />
-        </>
+        </div>
       )}
 
       {sceneUnavailable && (
@@ -245,6 +245,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
           isNight={isNight}
           contextLost={sceneUnavailable}
           onContextLostChange={setSceneUnavailable}
+          onCanvasReady={handleCanvasReady}
         >
           <World
             onReady={handleWorldReady}
