@@ -2,212 +2,142 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Instances, Instance } from "@react-three/drei";
 import * as THREE from "three";
-import { RiverSpec } from "@/constants/world";
+import type { RiverSpec } from "@/constants/world";
+import { RIVER_SURFACE_Y } from "@/constants/world/riverbanks";
 
-/**
- * 폴리라인 리본 강.
- * - 바닥: 모래빛 강바닥 리본 (물보다 넓게)
- * - 수면: 반투명 물 리본 + 흐르는 하이라이트 텍스처(UV 스크롤)
- * - 강둑: 갈대·강돌 인스턴싱 (결정적 배치)
- */
+import { RIVER_BED_Y, buildRiverRibbon, reedStalkGeometry, riverbankProps } from "./environment/riverGeometry";
+import { CulledInstances } from "./environment/CulledInstances";
+import { createShorePebbleGeometry } from "./environment/stoneGeometry";
 
-// 폴리라인을 따라 리본 BufferGeometry 생성 (마이터 없이 평균 법선)
-const buildRibbon = (points: Array<[number, number]>, width: number) => {
-  const half = width / 2;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  const normals = points.map((_, i) => {
-    const [px, pz] = points[Math.max(0, i - 1)];
-    const [nx, nz] = points[Math.min(points.length - 1, i + 1)];
-    const dx = nx - px;
-    const dz = nz - pz;
-    const len = Math.hypot(dx, dz) || 1;
-    return [-dz / len, dx / len] as const;
-  });
-
-  let v = 0;
-  points.forEach(([x, z], i) => {
-    const [ox, oz] = normals[i];
-    positions.push(x - ox * half, 0, z - oz * half);
-    positions.push(x + ox * half, 0, z + oz * half);
-    // 이전 포인트와의 거리 누적으로 v좌표 (텍스처 흐름 방향)
-    if (i > 0) {
-      const [qx, qz] = points[i - 1];
-      v += Math.hypot(x - qx, z - qz) / 6;
-    }
-    uvs.push(0, v, 1, v);
-    if (i > 0) {
-      const a = (i - 1) * 2;
-      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  });
-
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geom.setIndex(indices);
-  geom.computeVertexNormals();
-  return geom;
-};
-
-// 흐르는 물결 하이라이트 텍스처 (프로시저럴 캔버스)
+// U는 강을 가로지르고 V는 하류를 따른다. 반사는 물색 안에 칠해 야간 조명도 함께 받는다.
 const buildFlowTexture = () => {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, 128, 128);
-  for (let i = 0; i < 14; i++) {
-    const y = (i * 41) % 128;
-    const x = (i * 67) % 128;
-    const w = 30 + ((i * 23) % 40);
-    const grad = ctx.createLinearGradient(x, y, x + w, y);
-    grad.addColorStop(0, "rgba(255,255,255,0)");
-    grad.addColorStop(0.5, "rgba(255,255,255,0.55)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 1.6 + ((i * 13) % 10) / 6;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + w / 2, y + 4, x + w, y);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-};
-
-// 강둑 소품(갈대·강돌)의 결정적 배치
-const bankProps = (river: RiverSpec) => {
-  const reeds: Array<{ x: number; z: number; s: number; r: number }> = [];
-  const stones: Array<{ x: number; z: number; s: number; r: number }> = [];
-  const half = river.width / 2;
-  river.points.forEach(([x, z], i) => {
-    if (i === 0 || i >= river.points.length - 1) return;
-    const [px, pz] = river.points[i - 1];
-    const dx = x - px;
-    const dz = z - pz;
-    const len = Math.hypot(dx, dz) || 1;
-    const ox = -dz / len;
-    const oz = dx / len;
-    for (const side of [-1, 1]) {
-      const jitter = ((i * 37 + side * 11) % 10) / 10;
-      const bx = x + ox * side * (half + 0.7 + jitter);
-      const bz = z + oz * side * (half + 0.7 + jitter);
-      if ((i + side + 3) % 3 === 0) {
-        reeds.push({ x: bx, z: bz, s: 0.8 + jitter * 0.5, r: i * 1.3 });
-        reeds.push({
-          x: bx + 0.4,
-          z: bz - 0.3,
-          s: 0.7 + jitter * 0.4,
-          r: i * 2.1,
-        });
-      } else if ((i + side + 3) % 3 === 1) {
-        stones.push({ x: bx, z: bz, s: 0.5 + jitter * 0.5, r: i * 0.8 });
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#82b7af";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Cool, soft-edged reflected masses between the banks. Wrap every mark at
+  // the downstream tile boundary so scrolling cannot uncover a straight seam.
+  for (const offset of [-512, 0, 512]) {
+    ctx.save();
+    ctx.translate(0, offset);
+    for (const [x, y, width, reach] of [
+      [24, 20, 59, 112], [148, 160, 53, 68], [234, 360, 87, 122], [68, 432, 49, 81],
+    ]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(width, reach);
+      const shadow = ctx.createRadialGradient(0, 0, 0.13, 0, 0, 1);
+      shadow.addColorStop(0, "rgba(50,105,99,0.8)");
+      shadow.addColorStop(1, "rgba(55,113,95,0)");
+      ctx.fillStyle = shadow;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    // From the footpath the current crosses the view. Broken glints stretch
+    // downstream, with just enough thickness to survive the oblique camera.
+    for (let group = 0; group < 13; group++) {
+      const x = 16 + (group * 83) % 223, y = (group * 193) % 512;
+      for (let stroke = 0; stroke < 3; stroke++) {
+        const left = x + stroke * 7;
+        const top = y + Math.sin(group * 1.3 + stroke * 3) * 17;
+        const reach = 26 + (0.5 + 0.5 * Math.cos(group + stroke * 2.7)) * 67;
+        const width = stroke === 1 ? 8 : 4;
+        const bend = Math.sin(group + stroke * 0.7) * 4;
+        ctx.fillStyle = stroke === 1 ? "rgba(234,244,210,0.86)" : "rgba(190,222,195,0.77)";
+        ctx.beginPath();
+        ctx.moveTo(left, top);
+        ctx.bezierCurveTo(left + width + bend, top + reach * 0.2, left + width, top + reach * 0.7, left + bend, top + reach);
+        ctx.bezierCurveTo(left + 1, top + reach * 0.68, left + bend, top + reach * 0.24, left, top);
+        ctx.fill();
       }
     }
-  });
-  return { reeds, stones };
+    ctx.restore();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 2;
+  return texture;
 };
 
+function wetStoneMaterial() {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.shoreWaterLevel = { value: RIVER_SURFACE_Y };
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
+      varying float vShoreHeight;`).replace("#include <project_vertex>", `#include <project_vertex>
+      vec4 shorePoint = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        shorePoint = instanceMatrix * shorePoint;
+      #endif
+      vShoreHeight = (modelMatrix * shorePoint).y;`);
+    // A narrow damp margin above the water joins the polished submerged foot.
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
+      varying float vShoreHeight;
+      uniform float shoreWaterLevel;`).replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+      float dryStone = smoothstep(shoreWaterLevel + 0.008, shoreWaterLevel + 0.036, vShoreHeight);
+      diffuseColor.rgb *= mix(vec3(0.61, 0.72, 0.72), vec3(1.0), dryStone);
+      roughnessFactor *= mix(0.47, 1.0, dryStone);`);
+  };
+  return material;
+}
+
 const RiverRibbon = ({ river }: { river: RiverSpec }) => {
-  const flowRef = useRef<THREE.MeshBasicMaterial>(null!);
+  const waterMaterial = useRef<THREE.MeshStandardMaterial>(null);
+  const assets = useMemo(() => ({
+    bedGeom: buildRiverRibbon(river, true),
+    waterGeom: buildRiverRibbon(river, false),
+    pebbleGeom: createShorePebbleGeometry(),
+    quartzGeom: createShorePebbleGeometry(true),
+    wetStoneMat: wetStoneMaterial(),
+    stalkGeom: reedStalkGeometry(),
+    headGeom: new THREE.CapsuleGeometry(0.052, 0.21, 2, 6),
+    stoneMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 }),
+    stalkMat: new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }),
+    headMat: new THREE.MeshStandardMaterial({ color: "#91734d", roughness: 0.9 }),
+    flowTex: buildFlowTexture(),
+  }), [river]);
+  const { bedGeom, waterGeom, flowTex } = assets;
+  const { reeds, heads, stones, wetStones, stripedStones } = useMemo(() => riverbankProps(river, bedGeom), [river, bedGeom]);
+  useEffect(() => () => Object.values(assets).forEach(asset => asset.dispose()), [assets]);
 
-  const { bedGeom, waterGeom, flowTex, reeds, stones } = useMemo(() => {
-    return {
-      bedGeom: buildRibbon(river.points, river.width + 1.8),
-      waterGeom: buildRibbon(river.points, river.width),
-      flowTex: buildFlowTexture(),
-      ...bankProps(river),
-    };
-  }, [river]);
-  useEffect(
-    () => () => {
-      bedGeom.dispose();
-      waterGeom.dispose();
-      flowTex.dispose();
-    },
-    [bedGeom, waterGeom, flowTex],
-  );
-
-  useFrame((state, delta) => {
-    // 물이 하류(폴리라인 진행 방향)로 흐르는 하이라이트
-    const mat = flowRef.current;
-    if (!mat?.map) return;
-    mat.map.offset.y -= delta * 0.22;
-    mat.opacity = 0.3 + Math.sin(state.clock.elapsedTime * 0.8) * 0.06;
+  useFrame((_, delta) => {
+    const texture = waterMaterial.current?.map;
+    if (texture) texture.offset.y = (texture.offset.y - delta * 0.012) % 1;
   });
 
   return (
     <group>
       {/* 강바닥 (모래빛) */}
-      <mesh geometry={bedGeom} position={[0, 0.005, 0]} receiveShadow>
-        <meshStandardMaterial color="#c9b98a" roughness={1} />
+      <mesh geometry={bedGeom} position={[0, RIVER_BED_Y, 0]} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={1} />
       </mesh>
       {/* 수면 */}
-      <mesh geometry={waterGeom} position={[0, 0.05, 0]}>
+      <mesh geometry={waterGeom} position={[0, RIVER_SURFACE_Y, 0]} receiveShadow renderOrder={1}>
         <meshStandardMaterial
-          color="#4fa8cf"
-          transparent
-          opacity={0.82}
-          roughness={0.15}
-          metalness={0.05}
-        />
-      </mesh>
-      {/* 흐르는 하이라이트 */}
-      <mesh geometry={waterGeom} position={[0, 0.07, 0]}>
-        <meshBasicMaterial
-          ref={flowRef}
+          ref={waterMaterial}
+          vertexColors
           map={flowTex}
           transparent
-          opacity={0.32}
-          depthWrite={false}
+          opacity={0.94}
+          roughness={0.39}
+          metalness={0}
         />
       </mesh>
 
-      {/* 갈대 (줄기 + 이삭) — frames={1} 이유는 Environment.tsx 참고 */}
-      <Instances frames={1} limit={reeds.length} castShadow>
-        <cylinderGeometry args={[0.035, 0.05, 1.15, 5]} />
-        <meshStandardMaterial color="#6f9c4a" roughness={0.85} />
-        {reeds.map((p, i) => (
-          <Instance
-            key={i}
-            position={[p.x, 0.55 * p.s, p.z]}
-            scale={[1, p.s, 1]}
-            rotation={[0.08, p.r, -0.06]}
-          />
-        ))}
-      </Instances>
-      <Instances frames={1} limit={reeds.length}>
-        <cylinderGeometry args={[0.07, 0.07, 0.3, 5]} />
-        <meshStandardMaterial color="#8a6b45" roughness={0.9} />
-        {reeds.map((p, i) => (
-          <Instance
-            key={i}
-            position={[p.x, 1.1 * p.s, p.z]}
-            scale={p.s}
-            rotation={[0.08, p.r, -0.06]}
-          />
-        ))}
-      </Instances>
-
-      {/* 강가 돌 */}
-      <Instances frames={1} limit={stones.length} castShadow receiveShadow>
-        <dodecahedronGeometry args={[0.4, 0]} />
-        <meshStandardMaterial color="#9a9a98" roughness={0.95} />
-        {stones.map((p, i) => (
-          <Instance
-            key={i}
-            position={[p.x, 0.12 * p.s, p.z]}
-            scale={[p.s, p.s * 0.65, p.s]}
-            rotation={[0, p.r, 0]}
-          />
-        ))}
-      </Instances>
+      <CulledInstances name="riverside-reeds" records={reeds}
+        geometry={assets.stalkGeom} material={assets.stalkMat} castShadow />
+      <CulledInstances name="riverside-reed-heads" records={heads}
+        geometry={assets.headGeom} material={assets.headMat} />
+      <CulledInstances name="shore-stones" records={stones}
+        geometry={assets.pebbleGeom} material={assets.stoneMat} receiveShadow />
+      <CulledInstances name="shore-stones-wet" records={wetStones}
+        geometry={assets.pebbleGeom} material={assets.wetStoneMat} receiveShadow />
+      {stripedStones.length > 0 && <CulledInstances name="shore-stones-quartz" records={stripedStones}
+        geometry={assets.quartzGeom} material={assets.stoneMat} receiveShadow />}
     </group>
   );
 };

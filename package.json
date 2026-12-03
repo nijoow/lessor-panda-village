@@ -13,6 +13,8 @@
     "player:rebuild": "node scripts/rebuild-player-model.mjs",
     "player:validate": "node scripts/validate-player-model.mjs",
     "scenery:optimize": "node scripts/optimize-scenery-glb.mjs",
+    "scenery:broadleaf": "node scripts/build-broadleaf-model.mjs",
+    "scenery:forest": "node scripts/build-forest-models.mjs",
     "scenery:validate": "node scripts/validate-scenery-glb.mjs",
     "world:verify": "node scripts/verify-world-access.mjs",
     "player:lods": "node scripts/generate-player-lods.mjs",

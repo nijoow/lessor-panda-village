@@ -5,15 +5,17 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { RootState } from "@react-three/fiber";
 import { worldFrameState } from "@/runtime/worldFrameState";
-import { SCENERY_CULL_UPDATE_DISTANCE } from "@/constants/rendering";
 import { type StaticInstanceRecord } from "./instanceData";
-import { getFogFar, fogSphereVisible } from "@/lib/rendering/culling";
+import { CullingCheckpoint, getFogFar, fogSphereVisible } from "@/lib/rendering/culling";
 
 interface CulledInstancesProps {
   name: string;
   records: readonly StaticInstanceRecord[];
+  capacity?: number;
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
+  /** Camera-to-root distance in metres, inclusive at the near edge and exclusive at the far edge. */
+  distanceRange?: readonly [number, number];
   castShadow?: boolean;
   receiveShadow?: boolean;
 }
@@ -25,21 +27,17 @@ interface CulledInstancesProps {
 export const CulledInstances = ({
   name,
   records,
+  capacity = records.length,
   geometry,
   material,
+  distanceRange,
   castShadow = false,
   receiveShadow = false,
 }: CulledInstancesProps) => {
   const lastVisible = useRef<number[] | null>(null);
   const meshRef = useRef<THREE.InstancedMesh>(null!);
-  const lastCameraRef = useRef({
-    x: Infinity,
-    y: Infinity,
-    z: Infinity,
-    fogFar: -1,
-  });
-  const { camera, scene } = useThree();
-  const lastQuaternion = useRef(new THREE.Quaternion());
+  const checkpoint = useRef(new CullingCheckpoint());
+  const { camera, scene, gl } = useThree();
   const point = useRef(new THREE.Vector3());
   const spheres = useMemo(() => {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
@@ -49,28 +47,30 @@ export const CulledInstances = ({
   }, [geometry, records]);
 
   const updateInstances = useCallback(
-    (state: Pick<RootState, "camera" | "scene">) => {
+    (state: Pick<RootState, "camera" | "scene" | "gl">) => {
       const mesh = meshRef.current;
       if (!mesh) return;
 
       const fogFar = getFogFar(state.scene);
       state.camera.updateMatrixWorld();
+      const shadowCaster = castShadow && state.gl.shadowMap.enabled;
+      // The light can see casters outside the player's camera. Retain those
+      // instances whenever the renderer is producing or caching shadows.
+      checkpoint.current.capture(state.camera, fogFar, !shadowCaster);
       const visibleIndices: number[] = [];
-      records.forEach((_record, index) => {
+      records.forEach((record, index) => {
+        if (distanceRange) {
+          const eye = state.camera.position;
+          const distanceSq = (record.x - eye.x) ** 2 + (record.z - eye.z) ** 2 + (record.matrix.elements[13] - eye.y) ** 2;
+          if (distanceSq < distanceRange[0] ** 2 || distanceSq >= distanceRange[1] ** 2) return;
+        }
         const sphere = spheres[index];
         point.current
           .copy(sphere.center)
           .applyMatrix4(state.camera.matrixWorldInverse);
-        if (fogSphereVisible(-point.current.z, sphere.radius, fogFar))
+        if (fogSphereVisible(-point.current.z, sphere.radius, fogFar) && checkpoint.current.includesSphere(sphere))
           visibleIndices.push(index);
       });
-      lastQuaternion.current.copy(state.camera.quaternion);
-      lastCameraRef.current = {
-        x: state.camera.position.x,
-        y: state.camera.position.y,
-        z: state.camera.position.z,
-        fogFar,
-      };
       // Orbiting inside the same fog range must not re-upload every static mesh
       // or invalidate a cached shadow map when its caster list did not change.
       const previous = lastVisible.current;
@@ -87,7 +87,7 @@ export const CulledInstances = ({
         if (record.color) mesh.setColorAt(slot, record.color);
       });
       const visibleCount = visibleIndices.length;
-      worldFrameState.invalidateShadows();
+      if (shadowCaster) worldFrameState.invalidateShadows();
       mesh.count = visibleCount;
       mesh.visible = visibleCount > 0;
       mesh.instanceMatrix.needsUpdate = true;
@@ -98,39 +98,25 @@ export const CulledInstances = ({
       mesh.boundingSphere = null;
       if (visibleCount > 0) mesh.computeBoundingSphere();
     },
-    [records, spheres],
+    [records, spheres, castShadow, distanceRange],
   );
 
   useLayoutEffect(() => {
     lastVisible.current = null;
     meshRef.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    updateInstances({ camera, scene });
-  }, [camera, scene, updateInstances]);
+    updateInstances({ camera, scene, gl });
+  }, [camera, scene, gl, updateInstances]);
 
   useFrame((state) => {
-    const last = lastCameraRef.current;
-    const dx = state.camera.position.x - last.x;
-    const dy = state.camera.position.y - last.y;
-    const dz = state.camera.position.z - last.z;
-    const fogFar = getFogFar(state.scene);
-
-    if (
-      dx * dx + dy * dy + dz * dz <
-        SCENERY_CULL_UPDATE_DISTANCE * SCENERY_CULL_UPDATE_DISTANCE &&
-      Math.abs(fogFar - last.fogFar) < 0.5 &&
-      lastQuaternion.current.angleTo(state.camera.quaternion) < 0.01
-    ) {
-      return;
-    }
-
-    updateInstances(state);
+    if (checkpoint.current.needsUpdate(state.camera, getFogFar(state.scene), !(castShadow && state.gl.shadowMap.enabled)))
+      updateInstances(state);
   });
 
   return (
     <instancedMesh
       ref={meshRef}
       name={name}
-      args={[geometry, material, records.length]}
+      args={[geometry, material, capacity]}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
     />

@@ -19,6 +19,16 @@
       "running": "assets/player/source/running-source.glb"
     }
   },
+  "broadleaf": {
+    "url": "/models/tree/village-zelkova.glb",
+    "detailDistance": 36,
+    "forms": ["Spreading", "Upright"]
+  },
+  "forest": {
+    "url": "/models/tree/village-forest.glb",
+    "cherry": { "forms": ["CloudCherry", "CascadeCherry"], "detailDistance": 36 },
+    "pine": { "forms": ["SpireCedar", "SkirtCedar"], "detailDistance": 27 }
+  },
   "scenery": {
     "house": {
       "source": "assets/scenery/source/panda_house.glb",

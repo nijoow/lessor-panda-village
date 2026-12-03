@@ -51,9 +51,9 @@ let totalAfter = 0;
 
 buildAssetSet({
   outputRoot,
-  urls: TARGETS.map((target) => target.url),
+  urls: [...TARGETS.map((target) => target.url), manifest.broadleaf.url, manifest.forest.url],
   checkOnly: flags.includes("--check"),
-  build({ stagedRoot }) {
+  build({ stagedRoot, env }) {
     for (const { source, url: output } of TARGETS) {
       const input = sourcePath(source);
       const outputPath = join(stagedRoot, output.slice(1));
@@ -63,9 +63,13 @@ buildAssetSet({
       const before = statSync(input).size;
       console.log(`\n▶ ${source} (${mb(before)})`);
 
-      execFileSync(CLI, ["optimize", input, outputPath, ...OPTIONS], {
-        stdio: "inherit",
-      });
+      if (output === manifest.scenery.tree.url) {
+        execFileSync(process.execPath, [join(ROOT, "scripts/build-landmark-cherry.mjs")], {
+          stdio: "inherit", cwd: ROOT, env,
+        });
+      } else {
+        execFileSync(CLI, ["optimize", input, outputPath, ...OPTIONS], { stdio: "inherit" });
+      }
 
       const after = statSync(outputPath).size;
       totalBefore += before;
@@ -73,6 +77,9 @@ buildAssetSet({
 
       const ratio = ((1 - after / before) * 100).toFixed(1);
       console.log(`✔ ${output} — ${mb(before)} → ${mb(after)} (-${ratio}%)`);
+    }
+    for (const builder of ["build-broadleaf-model.mjs", "build-forest-models.mjs"]) {
+      execFileSync(process.execPath, [join(ROOT, "scripts", builder)], { stdio: "inherit", cwd: ROOT, env });
     }
   },
   validate({ env }) {
@@ -85,4 +92,4 @@ buildAssetSet({
 });
 
 const totalRatio = ((1 - totalAfter / totalBefore) * 100).toFixed(1);
-console.log(`\n합계: ${mb(totalBefore)} → ${mb(totalAfter)} (-${totalRatio}%)`);
+console.log(`\n원본 GLB 최적화: ${mb(totalBefore)} → ${mb(totalAfter)} (-${totalRatio}%)`);

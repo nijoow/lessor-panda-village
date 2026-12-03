@@ -6,8 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { RootState } from "@react-three/fiber";
 import * as THREE from "three";
 import { worldFrameState } from "@/runtime/worldFrameState";
-import { SCENERY_CULL_UPDATE_DISTANCE } from "@/constants/rendering";
-import { getFogFar, fogSphereVisible } from "@/lib/rendering/culling";
+import { CullingCheckpoint, getFogFar, fogSphereVisible } from "@/lib/rendering/culling";
 
 interface DistanceCulledGroupProps {
   center: readonly [number, number];
@@ -25,13 +24,7 @@ export const DistanceCulledGroup = ({
   children,
 }: DistanceCulledGroupProps) => {
   const groupRef = useRef<THREE.Group>(null!);
-  const lastCameraRef = useRef({
-    x: Infinity,
-    y: Infinity,
-    z: Infinity,
-    fogFar: -1,
-  });
-  const lastQuaternion = useRef(new THREE.Quaternion());
+  const checkpoint = useRef(new CullingCheckpoint());
   const bounds = useRef(
     new THREE.Sphere(new THREE.Vector3(center[0], 0, center[1]), radius),
   );
@@ -54,13 +47,7 @@ export const DistanceCulledGroup = ({
       if (groupRef.current.visible !== visible)
         worldFrameState.invalidateShadows();
       groupRef.current.visible = visible;
-      lastQuaternion.current.copy(state.camera.quaternion);
-      lastCameraRef.current = {
-        x: state.camera.position.x,
-        y: state.camera.position.y,
-        z: state.camera.position.z,
-        fogFar,
-      };
+      checkpoint.current.capture(state.camera, fogFar);
     },
     [],
   );
@@ -72,22 +59,8 @@ export const DistanceCulledGroup = ({
   }, [camera, scene, updateVisibility]);
 
   useFrame((state) => {
-    const last = lastCameraRef.current;
-    const dx = state.camera.position.x - last.x;
-    const dy = state.camera.position.y - last.y;
-    const dz = state.camera.position.z - last.z;
-    const fogFar = getFogFar(state.scene);
-
-    if (
-      dx * dx + dy * dy + dz * dz <
-        SCENERY_CULL_UPDATE_DISTANCE * SCENERY_CULL_UPDATE_DISTANCE &&
-      Math.abs(fogFar - last.fogFar) < 0.5 &&
-      lastQuaternion.current.angleTo(state.camera.quaternion) < 0.01
-    ) {
-      return;
-    }
-
-    updateVisibility(state);
+    if (checkpoint.current.needsUpdate(state.camera, getFogFar(state.scene)))
+      updateVisibility(state);
   });
 
   return <group ref={groupRef}>{children}</group>;

@@ -1,3 +1,5 @@
+import { RIVER_BENCH } from "./riverWalk";
+import { placePandaHouse } from "./house";
 import { ZoneLayout } from "./types";
 
 /**
@@ -42,6 +44,7 @@ export const RIVERSIDE: ZoneLayout = {
         [-22.5, 96],
       ],
       width: 5,
+      widths: [4, 5, 5.8, 6.6, 5.8, 5, 4.6, 6.5, 7.8, 6.8, 5.4, 5, 5.7, 6.5, 8, 7.2, 6.7, 5.4, 4.8, 5.4, 5, 4.8],
     },
   ],
 
@@ -50,15 +53,19 @@ export const RIVERSIDE: ZoneLayout = {
     { x: -33.8, z: 28, rotation: 0, length: 10.5, width: 3 },
   ],
 
+  // 입구에서 왼쪽 벚꽃, 정면의 적갈색 기와와 붉은 우체통, 오른쪽 다리가 보인다.
+  houses: [{ ...placePandaHouse(-43.6, 37.5, 4, 3 * Math.PI / 4), roof: "terracotta" }],
+  landmarkTrees: [{ x: -46, y: 3.78, z: 43.1, scale: 4, rotation: 0.5, radius: 1.1 }],
+
   trees: [
     // 동쪽 강둑
     { x: -22, z: 20, scale: 1.15, radius: 0.7, variant: "round" },
     { x: -25, z: 38, scale: 1.25, radius: 0.8, variant: "cherry" },
     { x: -19, z: 42, scale: 1.0, radius: 0.6, variant: "round" },
     // 건너편 (서쪽)
-    { x: -43, z: 20, scale: 1.3, radius: 0.85, variant: "round" },
+    { x: -49, z: 18, scale: 1.3, radius: 0.85, variant: "round" },
     { x: -46, z: 30, scale: 1.1, radius: 0.7, variant: "cherry" },
-    { x: -44, z: 40, scale: 1.2, radius: 0.8, variant: "round" },
+    { x: -39.3, z: 16.4, scale: 1.2, radius: 0.8, variant: "round" },
   ],
 
   rocks: [
@@ -74,7 +81,7 @@ export const RIVERSIDE: ZoneLayout = {
   ],
 
   // 건너편 쉼터: 개울을 바라보는 벤치
-  benches: [{ x: -42, z: 25, rotation: -Math.PI / 2 }],
+  benches: [{ x: -42, z: 25, rotation: -Math.PI / 2 }, RIVER_BENCH],
 
   flowers: [
     { pos: [-18, 0, 24], color: "#ff99cc" },
@@ -82,7 +89,7 @@ export const RIVERSIDE: ZoneLayout = {
     { pos: [-24, 0, 31.5], color: "#f9ca24" },
     { pos: [-27.5, 0, 26], color: "#ff6b8a" },
     { pos: [-28, 0, 33], color: "#ffb347" },
-    { pos: [-37.5, 0, 29.5], color: "#a78bfa" },
+    { pos: [-37.1, 0, 29.6], color: "#a78bfa" },
     { pos: [-40, 0, 31], color: "#ff99cc" },
     { pos: [-41.5, 0, 22.5], color: "#f9ca24" },
     { pos: [-44.5, 0, 26], color: "#ff6b8a" },
@@ -111,5 +118,6 @@ export const RIVERSIDE: ZoneLayout = {
   stonePaths: [
     { start: [-10, 31.5], end: [-27, 28.8], width: 2, density: 1.4 },
     { start: [-39, 27.8], end: [-43, 27], width: 1.8, density: 1.6 },
+    { start: [-41, 30], end: [-40.4, 34.1], width: 1.2, density: 1.2 },
   ],
 };

@@ -26,7 +26,9 @@ export function intersectsSightSegment(
 }
 
 /** Only the cloned materials are mutable; cached GLTF geometry/textures stay shared. */
-export function cloneCameraOccluder(source: THREE.Group) {
+type ConfigureMaterial = (material: THREE.Material) => void;
+
+export function cloneCameraOccluder(source: THREE.Group, configureMaterial?: ConfigureMaterial) {
   const model = source.clone(true);
   const originals = new Map<
     THREE.Material,
@@ -35,6 +37,7 @@ export function cloneCameraOccluder(source: THREE.Group) {
       opacity: number;
       transparent: boolean;
       depthWrite: boolean;
+      alphaTest: number;
     }
   >();
   const shadowMaterials: THREE.Material[] = [];
@@ -46,7 +49,9 @@ export function cloneCameraOccluder(source: THREE.Group) {
         opacity: sourceMaterial.opacity,
         transparent: sourceMaterial.transparent,
         depthWrite: sourceMaterial.depthWrite,
+        alphaTest: sourceMaterial.alphaTest,
       };
+      configureMaterial?.(entry.material);
       originals.set(sourceMaterial, entry);
     }
     return entry.material;
@@ -59,8 +64,7 @@ export function cloneCameraOccluder(source: THREE.Group) {
       : cloneMaterial(material);
     object.castShadow = true;
     object.receiveShadow = true;
-    // Both supplied scenery GLBs have one opaque material. Keep their original
-    // opaque shadow even while the main colour pass fades for visibility.
+    // Keep a separate depth material when the colour pass fades for visibility.
     const depth =
       object.customDepthMaterial?.clone() ??
       new THREE.MeshDepthMaterial({
@@ -82,6 +86,8 @@ export function cloneCameraOccluder(source: THREE.Group) {
           entry.material.needsUpdate = true;
         }
         entry.material.opacity = entry.opacity * alpha;
+        // Preserve the petal cutout as its opacity drops below the original alpha test.
+        entry.material.alphaTest = entry.alphaTest * alpha;
         // A faded building must not still write an opaque depth silhouette over
         // the panda. Depth testing remains enabled for the rest of the scene.
         entry.material.depthWrite = fading ? false : entry.depthWrite;
@@ -95,8 +101,8 @@ export function cloneCameraOccluder(source: THREE.Group) {
 }
 
 /** Static world bounds are rebuilt only when placement changes, never per frame. */
-export function useCameraOccluder(source: THREE.Group, placementKey: string) {
-  const resource = useMemo(() => cloneCameraOccluder(source), [source]);
+export function useCameraOccluder(source: THREE.Group, placementKey: string, configureMaterial?: ConfigureMaterial) {
+  const resource = useMemo(() => cloneCameraOccluder(source, configureMaterial), [source, configureMaterial]);
   const runtimeRef = useRef({
     bounds: new THREE.Box3(),
     ray: new THREE.Ray(),
