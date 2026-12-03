@@ -38,6 +38,9 @@ interface FrameInput {
   camera: { x: number; z: number };
   keys: PlayerKeys;
   disabled: boolean;
+  /** Model-specific speed; callers without a profile retain the legacy speed. */
+  speedMultiplier?: number;
+  footstepDistance?: number;
   commands: Commands;
 }
 
@@ -76,7 +79,10 @@ export class PlayerController {
     bamboo: null as number | null,
   };
 
-  constructor(private readonly world: Environment) {}
+  constructor(private readonly world: Environment, start = { x: 0, z: 0, ry: 0 }) {
+    Object.assign(this.target, start);
+    Object.assign(this.pose, start);
+  }
 
   private clearPath() {
     this.path = [];
@@ -192,8 +198,11 @@ export class PlayerController {
       }
       if (vertical.landed) this.events.push({ kind: "land" });
       let direction = { x: 0, z: 0 };
-      const step =
-        (keys.run ? PLAYER_MOTION.runSpeed : PLAYER_MOTION.walkSpeed) * dt;
+      const speedMultiplier = Number.isFinite(input.speedMultiplier)
+        ? Math.max(0, Math.min(2, input.speedMultiplier!)) : 1;
+      let step =
+        (keys.run ? PLAYER_MOTION.runSpeed : PLAYER_MOTION.walkSpeed) * dt * speedMultiplier;
+      let reachedPoint: Point | undefined;
       const forward = Number(keys.forward) - Number(keys.backward);
       const right = Number(keys.right) - Number(keys.left);
       if (forward || right)
@@ -209,15 +218,20 @@ export class PlayerController {
           const dx = point.x - this.target.x,
             dz = point.z - this.target.z;
           const distance = Math.hypot(dx, dz);
-          if (distance > Math.max(0.15, step))
+          if (distance > 0.00001) {
             direction = { x: dx / distance, z: dz / distance };
-          else if (++this.pathIndex >= this.path.length) this.clearPath();
+            // Walk all the way to a corner before turning across the next segment.
+            if (distance <= step) {
+              step = distance;
+              reachedPoint = point;
+            }
+          } else if (++this.pathIndex >= this.path.length) this.clearPath();
         }
       }
       moving = direction.x !== 0 || direction.z !== 0;
       if (moving) {
-        const nextX = this.target.x + direction.x * step,
-          nextZ = this.target.z + direction.z * step;
+        const nextX = reachedPoint?.x ?? this.target.x + direction.x * step,
+          nextZ = reachedPoint?.z ?? this.target.z + direction.z * step;
         const canX = !this.world.collision(nextX, this.target.z, this.target.y);
         if (canX) this.target.x = nextX;
         // Validate Z after the accepted X step: individually clear axis probes
@@ -230,8 +244,10 @@ export class PlayerController {
         );
         if (traveled > 0 && vertical.grounded) {
           this.stepDistance += traveled;
-          if (this.stepDistance >= (keys.run ? 1.7 : 1.25)) {
-            this.stepDistance = 0;
+          const distance = input.footstepDistance !== undefined && Number.isFinite(input.footstepDistance) && input.footstepDistance > .1
+            ? input.footstepDistance : (keys.run ? 1.7 : 1.25);
+          if (this.stepDistance >= distance) {
+            this.stepDistance = input.footstepDistance === undefined ? 0 : this.stepDistance - distance;
             this.events.push({ kind: "footstep", running: keys.run });
           }
         }

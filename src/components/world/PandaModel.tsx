@@ -3,27 +3,23 @@
 import assets from "@/constants/assets.json";
 
 import { useGraph, ObjectMap, useFrame } from "@react-three/fiber";
-import { useGLTF, Billboard, Text } from "@react-three/drei";
-import { useCallback, useMemo, useRef, useEffect, RefObject } from "react";
+import { useGLTF, Billboard } from "@react-three/drei";
+import { useMemo, useRef, useEffect, RefObject } from "react";
 import * as THREE from "three";
 import { SkeletonUtils } from "three-stdlib";
 import { useGraphicsStore } from "@/stores/graphicsStore";
 import { GRAPHICS_PRESETS } from "@/constants/rendering";
 import { ChatBubble } from "./ChatBubble";
-import { getNicknameColor } from "@/utils/color";
-import {
-  PLAYER_ANIM,
-  PLAYER_ANIM_TIMESCALE,
-  PlayerAnimType,
-} from "@/constants/playerAnimations";
+import { VisitorNameplate } from "./VisitorNameplate";
+import { PlayerAnimationPlayback } from "@/lib/player/PlayerAnimationPlayback";
+import { offsetWaveRoot } from "@/lib/player/offsetWaveRoot";
 
-const BASE_URL = assets.player.urls.base;
-const WALK_URL = assets.player.urls.walking;
-const RUN_URL = assets.player.urls.running;
-// scripts/generate-*-clip(s).mjs로 생성한 네이티브 클립 (본 계층 + 애니메이션만 포함)
-const IDLE_URL = assets.player.urls.idle;
-const SIT_URL = assets.player.urls.sitting;
-const EMOTE_URL = assets.player.urls.emotes;
+import {
+  ACTIVE_PLAYER_MODEL,
+  type PlayerModelProfile,
+} from "@/domain/player/modelProfile";
+import { PLAYER_ANIM, type PlayerAnimType } from "@/constants/playerAnimations";
+import { ReviewCandidateBody } from "./ReviewCandidateBody";
 
 /**
  * 판다 모델 공용 훅 (Player / RemotePlayer 공유)
@@ -32,14 +28,10 @@ const EMOTE_URL = assets.player.urls.emotes;
 export const usePandaModel = (
   groupRef: RefObject<THREE.Group>,
   remote = false,
+  profile: PlayerModelProfile = ACTIVE_PLAYER_MODEL,
 ) => {
-  const { scene: baseScene } = useGLTF(BASE_URL);
-  const { animations: idleAnims } = useGLTF(IDLE_URL);
-  const { animations: walkAnims } = useGLTF(WALK_URL);
-  const { animations: runAnims } = useGLTF(RUN_URL);
-  const { animations: sitAnims } = useGLTF(SIT_URL);
-  const { animations: emoteAnims } = useGLTF(EMOTE_URL);
-
+  const loaded = useGLTF(profile.urls);
+  const baseScene = loaded[0].scene;
   // 여러 캐릭터가 동일 GLB를 공유하므로 스켈레톤 단위로 복제
   const clone = useMemo(() => SkeletonUtils.clone(baseScene), [baseScene]);
   const { nodes, materials } = useGraph(clone);
@@ -53,23 +45,25 @@ export const usePandaModel = (
   );
 
   const allAnimations = useMemo(
-    () => [...idleAnims, ...walkAnims, ...runAnims, ...sitAnims, ...emoteAnims],
-    [idleAnims, walkAnims, runAnims, sitAnims, emoteAnims],
+    () => loaded.flatMap(({ animations }) => animations.map(clip =>
+      profile.waveRootOffset && clip.name === profile.clips[PLAYER_ANIM.WAVE]
+        ? offsetWaveRoot(clip, profile.waveRootOffset)
+        : clip,
+    )),
+    [loaded, profile],
   );
   // Own the mixer tick: distant peers keep their pose between bounded updates.
-  const mixer = useMemo(() => new THREE.AnimationMixer(new THREE.Group()), []);
-  const actions = useRef<Record<string, THREE.AnimationAction>>({});
+  const playback = useMemo(
+    () => new PlayerAnimationPlayback(allAnimations, profile),
+    [allAnimations, profile],
+  );
   const pendingDelta = useRef(0);
-  const currentActionRef = useRef<PlayerAnimType | null>(null);
   useEffect(() => {
     const root = groupRef.current;
-    return () => {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(root);
-      actions.current = {};
-      currentActionRef.current = null;
-    };
-  }, [mixer, groupRef]);
+    if (root) playback.attach(root);
+    pendingDelta.current = 0;
+    return playback.detach;
+  }, [playback, groupRef]);
   useFrame((state, delta) => {
     const group = groupRef.current;
     if (!group) return;
@@ -87,57 +81,38 @@ export const usePandaModel = (
         (distance > 50 ? 6 : distance > 30 ? 10 : preset.remoteAnimationFps);
     }
     if (pendingDelta.current < interval) return;
-    mixer.update(pendingDelta.current);
+    playback.update(pendingDelta.current);
     pendingDelta.current = 0;
   });
 
-  // 현재 클립에서 지정 클립으로 페이드 전환 (동일 클립이면 no-op)
-  // timeScaleFactor: 기준 이동 속도 대비 배율 (NPC처럼 느리게 걷는 경우)
-  const playAction = useCallback(
-    (name: PlayerAnimType, fade = 0.2, timeScaleFactor = 1) => {
-      if (currentActionRef.current === name) return;
-      const clip = allAnimations.find((animation) => animation.name === name);
-      if (!clip || !groupRef.current) return;
-      const next =
-        actions.current[name] ??
-        (actions.current[name] = mixer.clipAction(clip, groupRef.current));
-      if (currentActionRef.current)
-        actions.current[currentActionRef.current]?.fadeOut(fade);
-      // 걷기/달리기는 발 미끄러짐 보정을 위해 가속 재생
-      next.setEffectiveTimeScale(
-        (PLAYER_ANIM_TIMESCALE[name as PlayerAnimType] ?? 1) * timeScaleFactor,
-      );
-      next.reset().fadeIn(fade).play();
-      currentActionRef.current = name;
+  return {
+    nodes, materials, scene: clone, profile,
+    playAction: playback.play,
+    playResidentAction(name: PlayerAnimType, pace: number, authoredSeconds: number, resume: boolean) {
+      if (playback.playResident(name, pace, authoredSeconds, pendingDelta.current, resume)) pendingDelta.current = 0;
     },
-    [allAnimations, groupRef, mixer],
-  );
-
-  const getCurrentAction = useCallback(
-    () => currentActionRef.current ?? PLAYER_ANIM.IDLE,
-    [],
-  );
-
-  return { nodes, materials, playAction, getCurrentAction };
+    getCurrentAction: playback.getCurrentAction,
+    getPlaybackAction: playback.getPlaybackAction,
+  };
 };
 
-interface PandaBodyProps {
+interface LegacyPandaBodyProps {
   nodes: ObjectMap["nodes"];
   materials: ObjectMap["materials"];
-  /** 실제 그림자 사용 여부 (로컬 플레이어만 true) */
   castShadow?: boolean;
-  /** 부하가 적은 가짜 원형 그림자 (원격 플레이어용) */
   fakeShadow?: boolean;
   lodGeometries?: readonly [THREE.BufferGeometry, THREE.BufferGeometry];
+  scale?: number;
 }
 
-export const PandaBody = ({
+const LegacyPandaBody = ({
   nodes,
   materials,
   castShadow = false,
   fakeShadow = false,
   lodGeometries,
-}: PandaBodyProps) => {
+  scale = assets.player.scale,
+}: LegacyPandaBodyProps) => {
   const meshRef = useRef<THREE.SkinnedMesh>(null!);
   const worldPosition = useRef(new THREE.Vector3());
   const currentLod = useRef(0);
@@ -191,7 +166,7 @@ export const PandaBody = ({
 
   return (
     <group name="Scene">
-      <group name="Armature" scale={assets.player.scale}>
+      <group name="Armature" scale={scale}>
         <primitive object={nodes.Hips} />
         <skinnedMesh
           ref={meshRef}
@@ -220,6 +195,68 @@ export const PandaBody = ({
   );
 };
 
+interface PandaBodyProps {
+  nodes: ObjectMap["nodes"];
+  materials: ObjectMap["materials"];
+  scene?: THREE.Object3D;
+  profile?: PlayerModelProfile;
+  action?: PlayerAnimType;
+  /** 실제 그림자 사용 여부 (로컬 플레이어만 true) */
+  castShadow?: boolean;
+  /** 부하가 적은 가짜 원형 그림자 (원격 플레이어용) */
+  fakeShadow?: boolean;
+  lodGeometries?: readonly [THREE.BufferGeometry, THREE.BufferGeometry];
+  scale?: number;
+}
+
+export const PandaBody = ({
+  nodes,
+  materials,
+  scene,
+  profile,
+  action = PLAYER_ANIM.IDLE,
+  castShadow = false,
+  fakeShadow = false,
+  lodGeometries,
+  scale = assets.player.scale,
+}: PandaBodyProps) => {
+  if (profile?.renderer === 'scene' && scene) {
+    return (
+      <group position={profile.centered ? [0, 0, 0] : [0.15 * profile.scale, 0, -0.035 * profile.scale]}>
+        <ReviewCandidateBody
+          scene={scene}
+          profile={profile}
+          action={action}
+          sittingAdjustment={0}
+          castShadow={castShadow}
+        />
+        {fakeShadow && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+            <circleGeometry args={[0.35, 32]} />
+            <meshBasicMaterial
+              color='black'
+              transparent
+              opacity={0.2}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+      </group>
+    );
+  }
+
+  return (
+    <LegacyPandaBody
+      nodes={nodes}
+      materials={materials}
+      castShadow={castShadow}
+      fakeShadow={fakeShadow}
+      lodGeometries={lodGeometries}
+      scale={scale}
+    />
+  );
+};
+
 export const PandaNameTag = ({
   id,
   nickname,
@@ -227,26 +264,11 @@ export const PandaNameTag = ({
   id: string;
   nickname: string;
 }) => (
-  <Billboard position={[0, 3, 0.6]}>
-    <Text
-      font="/fonts/Jua-Regular.ttf"
-      fontSize={0.5}
-      color={getNicknameColor(id)}
-      anchorX="center"
-      anchorY="middle"
-      outlineWidth={0.02}
-      outlineColor="#ffffff"
-    >
-      {nickname}
-    </Text>
+  <Billboard position={[0, 2.95, 0]}>
+    <VisitorNameplate id={id} nickname={nickname} />
     <ChatBubble playerId={id} />
   </Billboard>
 );
 
-// 사전 로딩
-useGLTF.preload(BASE_URL);
-useGLTF.preload(IDLE_URL);
-useGLTF.preload(WALK_URL);
-useGLTF.preload(RUN_URL);
-useGLTF.preload(SIT_URL);
-useGLTF.preload(EMOTE_URL);
+// Only warm the active visitor rig when the world chunk is requested.
+for (const url of ACTIVE_PLAYER_MODEL.urls) useGLTF.preload(url);
