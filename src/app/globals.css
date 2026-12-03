@@ -159,14 +159,6 @@ body { font-family: var(--village-body-font); }
 }
 .entry-walkers { position: relative; display: block; width: 100%; height: auto; }
 
-@keyframes village-float {
-  0%, 100% { transform: translateY(0) rotate(-0.4deg); }
-  50% { transform: translateY(-6px) rotate(0.6deg); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .loading-walkers { animation: village-float 3s ease-in-out infinite; }
-}
-
 .entry-form {
   grid-column: 2;
   width: 100%;
@@ -297,13 +289,20 @@ body { font-family: var(--village-body-font); }
   .entry-submit { margin-top: 10px; }
   .entry-cast { left: 15%; width: 22vw; }
 }
-.village-loading { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; background: var(--village-paper); color: var(--village-ink); }
-.village-loading > div { width: min(230px, 80vw); }
-.loading-walkers { margin: 0 auto 16px; }
-.village-loading .village-wordmark { font-size: 34px; text-align: center; }
-.village-loading label { display: flex; justify-content: space-between; margin-top: 26px; font-size: 14px; }
-.village-loading label span { font-variant-numeric: tabular-nums; }
-.village-loading progress { display: block; width: 100%; margin-top: 4px; accent-color: var(--village-ink); height: 7px; }
+.entry-screen[inert] { pointer-events: none; }
+.entry-card-body { display: grid; }
+.entry-card-body > * { grid-area: 1 / 1; }
+.entry-fields[inert] { visibility: hidden; }
+.entry-loading { align-self: center; }
+.entry-progress-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; }
+.entry-progress-label span { font-family: var(--village-display-font); font-variant-numeric: tabular-nums; }
+.entry-loading progress {
+  display: block; appearance: none; width: 100%; height: 7px; margin: 8px 0 4px;
+  overflow: hidden; border: 0; border-radius: 8px; background: #dcd5bb; color: #87513b;
+}
+.entry-loading progress::-webkit-progress-bar { background: #dcd5bb; }
+.entry-loading progress::-webkit-progress-value { border-radius: 8px; background: #87513b; }
+.entry-loading progress::-moz-progress-bar { border-radius: 8px; background: #87513b; }
 
 .hud-surface, .bag-notice span {
   --glass-tint: rgb(23 43 37 / 74%);

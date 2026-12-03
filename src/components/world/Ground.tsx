@@ -1,6 +1,7 @@
 "use client";
 
 import { useTexture } from "@react-three/drei";
+import { GROUND_TEXTURES } from "@/constants/villageEntryAssets";
 import * as THREE from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, ThreeEvent } from "@react-three/fiber";
@@ -50,7 +51,7 @@ const ClickMarker = ({ position }: { position: THREE.Vector3 }) => {
 };
 
 export const Ground = ({ disableClick }: { disableClick?: boolean }) => {
-  const [groundMap, detailMap] = useTexture(["/textures/ground/walk-ground.webp?v=painted-trails-3", "/textures/ground/meadow.webp"]);
+  const [groundMap, detailMap] = useTexture(GROUND_TEXTURES);
   const [clickPos, setClickPos] = useState<THREE.Vector3 | null>(null);
   const [albedo, detail] = useMemo(() => {
     const albedo = groundMap.clone();

@@ -261,6 +261,7 @@ interface SceneProps {
   isNight: boolean;
   contextLost: boolean;
   onContextLostChange: (lost: boolean) => void;
+  onCanvasReady?: () => void;
 }
 
 function contextAvailable(gl: THREE.WebGLRenderer) {
@@ -344,12 +345,13 @@ function ArrivalCamera() {
   return <PerspectiveCamera makeDefault position={view.position} fov={view.fov} />;
 }
 
-export const Scene = ({ children, isNight, contextLost, onContextLostChange }: SceneProps) => {
+export const Scene = ({ children, isNight, contextLost, onContextLostChange, onCanvasReady }: SceneProps) => {
   const quality = useGraphicsStore((state) => state.quality);
   const dpr = useGraphicsStore((state) => state.dpr);
   const preset = GRAPHICS_PRESETS[quality];
   return (
     <Canvas
+      onCreated={onCanvasReady}
       frameloop={contextLost ? "never" : "always"}
       shadows={preset.shadows ? { type: THREE.PCFShadowMap } : false}
       fallback={<p>레파와 레미가 사는 마을의 3D 산책 화면</p>}
