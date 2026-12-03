@@ -1,3 +1,5 @@
+import { receiveGreeting } from "@/runtime/residentGreetings";
+import { villageNow } from "@/runtime/villageClock";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase";
 import { WorldTransport } from "@/lib/multiplayer/WorldTransport";
@@ -17,8 +19,11 @@ export const useMultiplayer = (
         {
           addMessage: (message) => useChatStore.getState().addMessage(message),
           removePlayer: (id) => useChatStore.getState().removePlayer(id),
+          greeting: receiveGreeting,
           reset: () => useChatStore.getState().reset(),
         },
+        Date.now,
+        villageNow,
       ),
     [nickname, worldKey, myId],
   );
@@ -35,6 +40,7 @@ export const useMultiplayer = (
     ...snapshot,
     getPlayerData: transport.getPlayerData,
     broadcastMove: transport.broadcastMove,
+    broadcastGreeting: transport.broadcastGreeting,
     broadcastChat: transport.broadcastChat,
     broadcastGuestbook: transport.broadcastGuestbook,
   };

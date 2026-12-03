@@ -1,5 +1,6 @@
 "use client";
 
+import { villageNow } from "@/runtime/villageClock";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -13,7 +14,7 @@ const DAY_NIGHT_CYCLE_MS = 60000;
 const POLL_INTERVAL_MS = 1000;
 
 // 벽시계 기반 결정적 계산 - 모든 클라이언트가 동일한 낮/밤을 공유
-const getIsNight = () => Math.floor(Date.now() / DAY_NIGHT_CYCLE_MS) % 2 === 1;
+const getIsNight = () => Math.floor(villageNow() / DAY_NIGHT_CYCLE_MS) % 2 === 1;
 
 // 1초마다 스냅샷을 확인해 값이 바뀔 때만 리렌더
 const subscribe = (onChange: () => void) => {

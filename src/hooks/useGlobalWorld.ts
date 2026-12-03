@@ -1,13 +1,14 @@
 "use client";
 
-import { textLength, truncateText } from "@/domain/text";
+import { localVisitorId } from "@/stores/souvenirStore";
+import { truncateText } from "@/domain/text";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ensureWorldProfile } from "@/lib/worldAccess";
 import { supabase } from "@/lib/supabase";
 import { WorldSession } from "@/types/multiplayer";
 
-import { GLOBAL_WORLD_KEY, MAX_NICKNAME_LENGTH } from "@/domain/world";
+import { GLOBAL_WORLD_KEY, MAX_NICKNAME_LENGTH, parseNickname } from "@/domain/world";
 const NICKNAME_STORAGE_KEY = "panda-village:nickname";
 
 export const useGlobalWorld = () => {
@@ -83,14 +84,14 @@ export const useGlobalWorld = () => {
 
   const enterWorld = useCallback(
     async (rawNickname: string) => {
-      const nickname = rawNickname.trim();
-      if (!nickname || textLength(nickname) > MAX_NICKNAME_LENGTH) {
-        setEntryError("닉네임은 1~10자로 적어줘.");
+      const nickname = parseNickname(rawNickname);
+      if (nickname === null) {
+        setEntryError(`닉네임은 1~${MAX_NICKNAME_LENGTH}자로 적어줘.`);
         return;
       }
       if (sessionRef.current) return;
       const local: WorldSession = {
-        userId: `local-${crypto.randomUUID()}`,
+        userId: localVisitorId(),
         nickname,
         worldKey: GLOBAL_WORLD_KEY,
         mode: "offline",

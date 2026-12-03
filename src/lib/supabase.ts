@@ -6,7 +6,7 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 // 설정이나 서버가 없어도 정적 월드는 열 수 있다.
 export const supabase = (() => {
-  if (!url || !key) return null;
+  if (typeof window === "undefined" || !url || !key) return null;
   try {
     return createClient<ClientDatabase>(url, key, {
       global: {
