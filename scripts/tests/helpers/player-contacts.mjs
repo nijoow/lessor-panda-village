@@ -93,10 +93,7 @@ export function measureChestStrap(scene, clip, samples) {
   const meshes = [];
   scene.traverse(mesh => { if (mesh.isSkinnedMesh) meshes.push(mesh); });
   // Seven sample points down the front diagonal, from shoulder to hip.
-  const front = [
-    [.22, 1.13, .498], [.125, 1.08, .556], [.02, 1.03, .597], [-.08, .982, .60],
-    [-.18, .94, .591], [-.26, .90, .56], [-.34, .86, .503],
-  ].map(([x, y, z]) => new Vector3(x, y, z));
+  const { visitorChestWebbing: front } = loadSource("src/components/world/visitorSatchelGeometry.ts");
   const gaps = [];
   const ray = new Raycaster(undefined, new Vector3(0, 0, -1));
   sampleClip(scene, clip, samples, () => {

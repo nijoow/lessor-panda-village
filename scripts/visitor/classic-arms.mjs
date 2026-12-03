@@ -8,24 +8,30 @@ const stations = [
   [0.335, 1.175, 0.008, 0, 0],
   [0.407, 1.157, 0.005, 0.122, 0.132],
   [0.493, 1.122, 0.005, 0.158, 0.157],
-  [0.58, 1.071, 0.02, 0.151, 0.146],
-  [0.66, 1.02, 0.05, 0.13, 0.128],
-  [0.724, 0.975, 0.082, 0.127, 0.124],
-  [0.78, 0.935, 0.117, 0.116, 0.105],
-  [0.824, 0.907, 0.145, 0.117, 0.106],
-  [0.887, 0.867, 0.179, 0.147, 0.128],
-  [0.95, 0.827, 0.209, 0.147, 0.121],
-  [1.005, 0.796, 0.241, 0.118, 0.094],
-  [1.038, 0.784, 0.255, 0.081, 0.065],
-  [1.055, 0.779, 0.264, 0, 0],
+  [0.58, 1.071, 0.02, 0.157, 0.154],
+  [0.66, 1.02, 0.05, 0.151, 0.146],
+  [0.724, 0.975, 0.082, 0.149, 0.144],
+  [0.78, 0.935, 0.117, 0.149, 0.144],
+  [0.816, 0.912, 0.145, 0.150, 0.145],
+  [0.867, 0.878, 0.178, 0.151, 0.145],
+  [0.918, 0.845, 0.205, 0.140, 0.137],
+  [0.962, 0.820, 0.231, 0.111, 0.109],
+  [0.993, 0.805, 0.247, 0.070, 0.069],
+  [1.011, 0.798, 0.255, 0, 0],
 ];
+export const armLengthScale = 0.78;
+const shoulderAnchor = new Vector3(0.498, 1.124, 0);
 const centers = new CatmullRomCurve3(
-  stations.map((s) => new Vector3(...s.slice(0, 3))),
+  stations.map(([x,y,z], i) => {
+    const p = new Vector3(x,y,z);
+    if (i < 2) return p;
+    return p.sub(shoulderAnchor).multiplyScalar(armLengthScale).add(shoulderAnchor);
+  }),
   false,
   "catmullrom",
 );
 const radii = new CatmullRomCurve3(
-  stations.map((s) => new Vector3(s[3], s[4], 0)),
+  stations.map((s) => new Vector3(0.90*s[3], 0.92*s[4], 0)),
   false,
   "catmullrom",
 );
@@ -38,7 +44,7 @@ function surface(t, u) {
   const outer = new Vector3(1, 0, 0).addScaledVector(axis, -axis.x).normalize();
   const width = new Vector3().crossVectors(axis, outer);
   const angle = u * Math.PI * 2;
-  const thumb = 0.024 * Math.exp(-(((t - 0.745) / 0.075) ** 2)) * Math.max(0, Math.cos(angle - 2.15)) ** 6;
+  const thumb = 0.009 * Math.exp(-(((t - 0.745) / 0.075) ** 2)) * Math.max(0, Math.cos(angle - 2.15)) ** 6;
   return center
     .addScaledVector(outer, (r.y + thumb) * Math.cos(angle))
     .addScaledVector(width, (r.x + thumb) * Math.sin(angle));

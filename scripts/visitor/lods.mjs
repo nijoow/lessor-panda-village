@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { bakeDistancePaletteUVs } from "./classic-atlas.mjs";
+import { brushFrame } from "./classic-body.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
 import { triangles, validatePlayerLod } from "../lib/player-lod.mjs";
@@ -18,7 +18,7 @@ const { MeshoptSimplifier } = fromCli("meshoptimizer");
 
 const levels = [
   { name: "medium", ratio: 0.28, error: 0.008 },
-  { name: "far", ratio: 0.09, error: 0.025 },
+  { name: "far", ratio: 0.105, error: 0.045 },
 ];
 
 async function reduceGeometry(io, bytes, { name, ratio, error }) {
@@ -34,8 +34,8 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const bindTransform = body.getWorldMatrix();
   root.getDefaultScene().addChild(body);
   body.setMatrix(bindTransform);
-  const palette = name === "far";
-  if (palette) await bakeDistancePaletteUVs(primitive);
+  // Keep the authored UVs. Tail rings and corneal roughness occupy separate atlas islands.
+  const far = name === "far";
   primitive.setMaterial(null);
   for (const clip of root.listAnimations()) {
     for (const channel of clip.listChannels()) channel.dispose();
@@ -48,12 +48,57 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const position = primitive.getAttribute("POSITION");
   const positions = position.getArray();
   const locks = new Uint8Array(position.getCount());
-  // Keep the authored contact points for both feet in every walking and waving pose.
+  const indicesByJoint = new Map();
+  const joints = primitive.getAttribute("JOINTS_0").getArray(), weights = primitive.getAttribute("WEIGHTS_0").getArray();
+  // Retain the support pads and the UV samples in the eyes, including the small catchlights.
   const soleY = position.getMin([])[1];
   for (let i = 0; i < locks.length; i++) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
-    if (palette && Math.abs(Math.abs(positions[3 * i]) - .248) < .064 &&
-      Math.abs(positions[3 * i + 1] - 1.92) < .066 && positions[3 * i + 2] > .5) locks[i] = 1;
+    const x = positions[3*i], y = positions[3*i+1], z = positions[3*i+2];
+    // The inner toe grooves must remain distinct when the sole is reduced to a few rings.
+    if (far && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
+    // Support the upper rib cage under the scarf as well as the outer silhouette.
+    if (far && Math.abs(y-1.255)<0.011 && Math.hypot(x,z+0.018)<0.49) locks[i] = 1;
+    // Keep the nose tip and its two nostril wings in front of the paired muzzle pads.
+    if (far && z > 0.707 && Math.abs(y - 1.667) < 0.044 &&
+        (Math.abs(x) < 0.009 || Math.abs(Math.abs(x) - 0.041) < 0.007)) locks[i] = 1;
+    if (far && z > 0.55 && y < 1.778 && y > 1.68) {
+      const eyeRadius = Math.hypot((Math.abs(x) - 0.229) / 0.077, (y - 1.778) / 0.086);
+      if (Math.abs(eyeRadius - 0.76) < 0.015) locks[i] = 1;
+    }
+    const glintX = Math.sign(x)*0.229-0.018;
+    if (Math.abs(x-glintX)<0.017 && Math.abs(y-1.803)<0.018 && z>0.56) locks[i] = 1;
+    // Hold the crown of each bead eye on the coarsest mesh.
+    if (Math.abs(Math.abs(x)-0.229) < 0.025 && Math.abs(y-1.778) < 0.029 && z > 0.65) locks[i] = 1;
+    for (let k=0; k<4; k++) {
+      const w=weights[4*i+k], joint=joints[4*i+k];
+      if (!w) continue;
+      if (!indicesByJoint.has(joint)) indicesByJoint.set(joint, { scores: Array(6).fill(-Infinity), vertices: Array(6) });
+      const { scores, vertices }=indicesByJoint.get(joint);
+      for (let axis=0; axis<6; axis++) {
+        const score=w+0.018*positions[3*i+(axis>>1)]*(axis%2 ? -1 : 1);
+        if (score>scores[axis]) { scores[axis]=score; vertices[axis]=i; }
+      }
+    }
+  }
+  // A plain-colored forearm still needs vertices driven by its own joint after decimation.
+  for (const { vertices } of indicesByJoint.values()) for (const i of vertices) locks[i]=1;
+  if (far) {
+    // Keep a few points around each cross-section of the welded brush, including the root.
+    for (const t of [0.21,0.32,0.44,0.55,0.66,0.77,0.87,0.92,0.955,0.978,0.99]) {
+      const { center, tangent, across, up } = brushFrame(t);
+      const best = Array(12).fill(Infinity), chosen = Array(12).fill(-1);
+      for (let i=0; i<locks.length; i++) {
+        const x=positions[3*i]-center.x, y=positions[3*i+1]-center.y, z=positions[3*i+2]-center.z;
+        const along=x*tangent.x+y*tangent.y+z*tangent.z, distance=Math.hypot(x,y,z);
+        if (Math.abs(along)>0.06 || distance>0.42 || distance<0.048) continue;
+        const angle=Math.atan2(x*up.x+y*up.y+z*up.z,x*across.x+y*across.y+z*across.z);
+        const spacing=Math.PI/6, sector=Math.round(angle/spacing), slot=(sector+12)%12;
+        const error=Math.abs(along)+0.25*Math.abs(angle-sector*spacing);
+        if (error<best[slot]) { best[slot]=error; chosen[slot]=i; }
+      }
+      for (const i of chosen) if (i>=0) locks[i]=1;
+    }
   }
   // The visitor now rocks from the heel onto the toe. Lock the low points of
   // that curved contact surface in every sampled pitch on both hind paws.
@@ -61,6 +106,17 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     const pad = [];
     for (let i = 0; i < locks.length; i++) {
       if (positions[3 * i + 1] < soleY + .14 && positions[3 * i] * side > .05) pad.push(i);
+    }
+    if (far) {
+      // Support the sides of the round pad as well as its rolling center line.
+      for (const x of [0.17,0.36]) for (const z of [-0.25,-0.16,-0.07,0.03,0.075]) {
+        let nearest = -1, best = Infinity;
+        for (const i of pad) {
+          const distance = (positions[3*i]-side*x)**2 + (positions[3*i+2]-z)**2 + (positions[3*i+1]-soleY)**2;
+          if (distance<best) { nearest=i; best=distance; }
+        }
+        if (nearest>=0) locks[nearest]=1;
+      }
     }
     for (let degrees = -30; degrees <= 64; degrees += 2) {
       const angle = degrees * Math.PI / 180;
@@ -72,7 +128,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const indices = Uint32Array.from(primitive.getIndices().getArray());
   const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
     indices, positions, 3, primitive.getAttribute("TEXCOORD_0").getArray(), 2,
-    palette ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, palette ? ["Permissive"] : [],
+    far ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, far ? ["Regularize"] : [],
   );
   primitive.getIndices().setArray(reduced);
   compactPrimitive(primitive);

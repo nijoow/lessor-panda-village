@@ -199,7 +199,6 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
           <EmoteBar />
           <ZoneBanner />
           <Minimap />
-          <InventoryHUD />
           <GuestbookPanel
             userId={authenticated ? worldSession.userId : null}
             readOnly={!canWriteNotes}
@@ -216,18 +215,21 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
             isSubmitting={isWritingNote}
             writeError={noteError}
           />
-          <WorldHUD
-            onGuideOpenChange={setGuideOpen}
-            onlineCount={
-              connectionStatus === "connected" ? remotePlayerIds.length + 1 : 0
-            }
-            connectionStatus={connectionStatus}
-            offline={!authenticated}
-            isReconnecting={isEntering || connectionStatus === "connecting"}
-            onReconnect={reconnectWorld}
-          >
-            <GraphicsSettings />
-          </WorldHUD>
+          <div className="village-tools">
+            <InventoryHUD />
+            <WorldHUD
+              onGuideOpenChange={setGuideOpen}
+              onlineCount={
+                connectionStatus === "connected" ? remotePlayerIds.length + 1 : 0
+              }
+              connectionStatus={connectionStatus}
+              offline={!authenticated}
+              isReconnecting={isEntering || connectionStatus === "connecting"}
+              onReconnect={reconnectWorld}
+            >
+              <GraphicsSettings />
+            </WorldHUD>
+          </div>
           <VillageHeader isNight={isNight} />
         </div>
       )}
