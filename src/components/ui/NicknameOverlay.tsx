@@ -57,33 +57,31 @@ export const NicknameOverlay = ({
       transition={{ duration: reduceMotion ? 0 : 0.24 }}
       className="entry-screen"
     >
-      <div className="entry-riverbank">
-        <Image
-          className="entry-landscape"
-          src="/images/village/riverbank.webp"
-          alt=""
-          width={1536}
-          height={1024}
-          sizes="100vw"
-          preload
-        />
-        <div className="entry-cast">
+      {loading || (
+        <div className="entry-riverbank">
           <Image
-            className="entry-walkers"
-            src="/images/village/walkers.webp"
-            alt="레파와 레미"
-            width={757}
-            height={455}
-            sizes="(max-width: 700px) and (orientation: portrait) min(31vw, 160px), (max-width: 1440px) 27vw, 390px"
-            loading="eager"
+            className="entry-landscape"
+            src="/images/village/riverbank.webp"
+            alt=""
+            width={1536}
+            height={1024}
+            sizes="100vw"
+            preload
           />
-        </div>
-        <div className="entry-form">
-          <h1 id="entry-title" className="village-wordmark">{VILLAGE_NAME}</h1>
-          <div className="entry-card-body">
+          <div className="entry-cast">
+            <Image
+              className="entry-walkers"
+              src="/images/village/walkers.webp"
+              alt="레파와 레미"
+              width={757}
+              height={455}
+              sizes="(max-width: 700px) and (orientation: portrait) min(31vw, 160px), (max-width: 1440px) 27vw, 390px"
+              loading="eager"
+            />
+          </div>
+          <div className="entry-form">
+            <h1 id="entry-title" className="village-wordmark">{VILLAGE_NAME}</h1>
             <form
-              className="entry-fields"
-              inert={Boolean(loading)}
               aria-labelledby="entry-title"
               aria-busy={isSubmitting}
               onKeyDown={(event) => {
@@ -135,10 +133,9 @@ export const NicknameOverlay = ({
                 </svg>
               </button>
             </form>
-            {loading}
           </div>
         </div>
-      </div>
+      )}
     </motion.div>
   );
 };

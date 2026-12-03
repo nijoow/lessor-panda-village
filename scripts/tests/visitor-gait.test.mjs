@@ -5,6 +5,26 @@ import modelUrls from "../../src/constants/visitorLods.json" with { type: "json"
 import locomotion from "../../src/constants/playerLocomotion.json" with { type: "json" };
 import { loadPlayerRig, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
 
+test("the idle visitor holds both forepaws forward with a relaxed elbow", async () => {
+  const { scene, animations } = await loadPlayerRig(modelUrls.near);
+  const mixer = new AnimationMixer(scene);
+  const idle = animations.find((clip) => clip.name === "RepaIdle");
+  mixer.clipAction(idle).play();
+  for (let sample = 0; sample < 24; sample++) {
+    mixer.setTime((idle.duration * sample) / 24);
+    scene.updateMatrixWorld(true);
+    for (const side of ["L", "R"]) {
+      const position = (name) => scene.getObjectByName(name + side).getWorldPosition(new Vector3());
+      const shoulder = position("arm"), elbow = position("forearm"), wrist = position("hand");
+      const upper = elbow.clone().sub(shoulder), lower = wrist.clone().sub(elbow);
+      const bend = (upper.angleTo(lower) * 180) / Math.PI;
+      assert.ok(bend > 55 && bend < 85, "the elbow should remain softly folded");
+      assert.ok(wrist.z > shoulder.z + 0.16, "the wrist should rest in front of the torso");
+      assert.ok(Math.abs(wrist.y - elbow.y) < 0.065, "the forepaw should rest near elbow height");
+    }
+  }
+});
+
 test("both visitor gaits roll from heel to toe, swing the opposite forepaw, and plant the visible sole", async () => {
   const { scene, animations } = await loadPlayerRig(modelUrls.near);
   const mixer = new AnimationMixer(scene);

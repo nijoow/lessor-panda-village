@@ -16,8 +16,10 @@ export function VillageUIReview() {
     <main className="relative h-dvh w-full bg-[#c5d5bd]">
       {!entered ? <NicknameOverlay initialNickname={nickname} onJoin={async name => { setNickname(name); setEntered(true); }} /> : <>
         <VillageHeader isNight={false} />
-        <WorldHUD onlineCount={0} connectionStatus="idle" offline><GraphicsSettings /></WorldHUD>
-        <InventoryHUD />
+        <div className="village-tools">
+          <InventoryHUD />
+          <WorldHUD onlineCount={0} connectionStatus="idle" offline><GraphicsSettings /></WorldHUD>
+        </div>
         <EmoteBar />
         <div className="absolute inset-0 grid place-content-center text-center text-[#493127]">
           <p className="text-2xl">{nickname}의 산책 도구</p>

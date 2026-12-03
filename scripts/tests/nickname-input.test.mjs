@@ -64,10 +64,10 @@ function setup(onJoin) {
       const root = hooks.render(() => NicknameOverlay({ onJoin, initialNickname, loading }));
       return {
         root,
-        input: findElement(root, e => e.type === "input").props,
-        form: findElement(root, e => e.type === "form").props,
-        suggest: findElement(root, e => e.type === "button" && e.props.type === "button").props,
-        submit: findElement(root, e => e.type === "button" && e.props.type === "submit").props,
+        input: findElement(root, e => e.type === "input")?.props,
+        form: findElement(root, e => e.type === "form")?.props,
+        suggest: findElement(root, e => e.type === "button" && e.props.type === "button")?.props,
+        submit: findElement(root, e => e.type === "button" && e.props.type === "submit")?.props,
       };
     },
   };
@@ -211,19 +211,18 @@ test("joining through the form saves the exact name and a renamed returning visi
   assert.deepEqual([...returning.bag().owned], ["postcard"]);
 });
 
-test("the loading card preserves the entry artwork, prevents resubmission and releases input on exit", async () => {
-  const joined = [];
-  const ui = setup(async name => { joined.push(name); });
+test("entry swaps the nickname form for the loader inside the same opaque screen", () => {
+  const ui = setup(async () => {});
   const idle = ui.render("도토리");
-  const waiting = ui.render("도토리", { loading: "마을 불러오는 중" });
-  const landscape = view => findElement(view.root, el => el.props.className === "entry-landscape");
-  assert.equal(landscape(waiting).props.src, landscape(idle).props.src);
-  assert.equal(idle.form.inert, false);
-  assert.equal(waiting.form.inert, true);
-  await waiting.form.onSubmit({ preventDefault() {} });
-  assert.deepEqual(joined, []);
+  const loader = { type: "section", props: { id: "loading" } };
+  const waiting = ui.render("도토리", { loading: loader });
+  assert.ok(idle.form);
+  assert.equal(waiting.root.type, idle.root.type);
+  assert.equal(waiting.root.props.className, "entry-screen");
+  assert.equal(waiting.root.props.children, loader);
+  assert.equal(waiting.form, undefined);
   assert.equal(waiting.root.props.inert, false);
-  assert.equal(ui.render("도토리", { loading: "100%", exiting: true }).root.props.inert, true);
+  assert.equal(ui.render("도토리", { loading: loader, exiting: true }).root.props.inert, true);
 });
 
 test("composition Enter waits for committed Korean text and duplicate submissions share the same entry", async () => {

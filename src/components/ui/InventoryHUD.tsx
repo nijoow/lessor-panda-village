@@ -26,11 +26,15 @@ export const InventoryHUD = () => {
   }, [latest]);
   useEffect(() => {
     if (!open) return;
-    const outside = (event: PointerEvent) => {
+    const outside = (event: Event) => {
       if (event.target instanceof Node && !dock.current?.contains(event.target)) setOpen(false);
     };
     window.addEventListener("pointerdown", outside);
-    return () => window.removeEventListener("pointerdown", outside);
+    window.addEventListener("focusin", outside);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("focusin", outside);
+    };
   }, [open]);
   return <div className="inventory-dock" ref={dock} onKeyDown={e => {
     if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); }
