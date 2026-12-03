@@ -1,0 +1,66 @@
+{
+  "sourceEdition": "canon-portrait-v2",
+  "source": "Remi.blend",
+  "heroSHA256": "6a81acd8131913b915577c5607300c3cde711c68aa7efdd70846bc99ef380c4f",
+  "distanceSHA256": "2a8e455c93c28d853f388fcd269b5888366fd566b46a341cc3375aa642abc052",
+  "heroTriangles": 52448,
+  "distanceTriangles": 40660,
+  "controls": [
+    "BrowUp",
+    "Smile",
+    "MouthRound",
+    "JawOpen",
+    "Blink.L",
+    "Blink.R"
+  ],
+  "clips": 9,
+  "neutralSections": {
+    "before": {
+      "jaw": {
+        "front": 1.8296808807511775,
+        "threeQuarter": 1.686158650890119
+      },
+      "lowerCheek": {
+        "front": 1.930529228177527,
+        "threeQuarter": 1.805582331891232
+      },
+      "cheek": {
+        "front": 2.063569890308243,
+        "threeQuarter": 1.933488812247354
+      },
+      "temple": {
+        "front": 1.8749619068490269,
+        "threeQuarter": 1.7771155314217404
+      },
+      "crownLocalProminence": 0.06958078841820514
+    },
+    "after": {
+      "jaw": {
+        "front": 1.542002003385032,
+        "threeQuarter": 1.5192774696645979
+      },
+      "lowerCheek": {
+        "front": 1.659910560571772,
+        "threeQuarter": 1.6145178266659435
+      },
+      "cheek": {
+        "front": 1.9086313942158633,
+        "threeQuarter": 1.789468206584925
+      },
+      "temple": {
+        "front": 1.7269771804656213,
+        "threeQuarter": 1.6682507676718594
+      },
+      "crownLocalProminence": 0.020889610373240775
+    }
+  },
+  "sourceComparison": {
+    "nonHeadVertexDelta": 0.0,
+    "nonHeadUVDelta": 0.0,
+    "nonHeadVertices": 10035,
+    "protectedFaceVertices": 8021,
+    "protectedFaceMaxDisplacement": 0.0,
+    "allExpressionOffsetMaxDelta": 0.0,
+    "headMorphs": 6
+  }
+}

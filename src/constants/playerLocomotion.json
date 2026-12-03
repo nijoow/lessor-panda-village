@@ -1,0 +1,4 @@
+{
+  "walk": { "clip": "RepaWalk", "speed": 2.8, "period": 0.5, "stance": 0.5 },
+  "run": { "clip": "RepaRun", "speed": 5.2, "period": 0.4, "stance": 0.28 }
+}

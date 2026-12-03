@@ -1,0 +1,46 @@
+{
+  "character": "Remi",
+  "sourceV1": "981ec8ec4e0b8c897d96929a23fc162b5869112a49dbacd9b32d91f407bdd38c",
+  "morphs": [
+    "BrowUp",
+    "Smile",
+    "MouthRound",
+    "JawOpen",
+    "Blink.L",
+    "Blink.R"
+  ],
+  "mouthRimVertices": 96,
+  "nativeBlendSHA256": "78ef8673bbd03293f1b9ac108d096fd2a56478ce7f2c1cb4b787ab9b35bfa7e5",
+  "glbSHA256": "783fe19ad7d1f82ab3d0ef5951d8b6b6bf1660ff563338f7916e796564f8d033",
+  "actions": [
+    "RemiDance",
+    "RemiIdle",
+    "RemiJump",
+    "RemiRun",
+    "RemiSit",
+    "RemiSitDown",
+    "RemiStandUp",
+    "RemiWalk",
+    "RemiWave"
+  ],
+  "faceStatistics": {
+    "BrowUp": 876,
+    "Smile": 7533,
+    "MouthRound": 1041,
+    "JawOpen": 442,
+    "Blink.L": 2602,
+    "Blink.R": 2602
+  },
+  "tangentFallbacks": 1,
+  "embeddedFacialPerformances": [
+    "RemiDance",
+    "RemiIdle",
+    "RemiJump",
+    "RemiRun",
+    "RemiSit",
+    "RemiSitDown",
+    "RemiStandUp",
+    "RemiWalk",
+    "RemiWave"
+  ]
+}

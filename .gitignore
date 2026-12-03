@@ -54,3 +54,11 @@ docs/*
 
 # Supabase CLI local metadata
 supabase/.temp/
+
+# Unapproved local player review copy; never a production asset.
+/.local-review/
+
+# Blender 작업 때 생기는 Python 캐시와 이미지 생성기의 임시 출력
+__pycache__/
+*.py[cod]
+/generated_images/
