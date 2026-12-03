@@ -19,7 +19,7 @@ const { MeshoptSimplifier } = fromCli("meshoptimizer");
 
 const levels = [
   { name: "medium", ratio: 0.28, error: 0.008 },
-  { name: "far", ratio: 0.09, error: 0.045 },
+  { name: "far", ratio: 0.105, error: 0.045 },
 ];
 
 async function reduceGeometry(io, bytes, { name, ratio, error }) {
@@ -55,12 +55,15 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const soleY = position.getMin([])[1];
   for (let i = 0; i < locks.length; i++) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
-    if (Math.abs(Math.abs(positions[3 * i]) - .248) < .064 &&
-      Math.abs(positions[3 * i + 1] - 1.92) < .066 && positions[3 * i + 2] > .5) locks[i] = 1;
-    const x = positions[3 * i], y = positions[3 * i + 1], z = positions[3 * i + 2];
-    if (palette && Math.abs(Math.abs(x) - 0.601) < 0.081 && Math.abs(y - 2.46) < 0.097 && z > 0) locks[i] = 1;
-    if (palette && Math.abs(Math.abs(x)-0.21)<0.074 && Math.abs(y-2.15)<0.058 && z>0.40) locks[i]=1;
-    if (palette && Math.abs(x)<0.068 && Math.abs(y-1.75)<0.047 && z>0.59) locks[i]=1;
+    const x = positions[3*i], y = positions[3*i+1], z = positions[3*i+2];
+    // The inner toe grooves must remain distinct when the sole is reduced to a few rings.
+    if (palette && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
+    // Support the upper rib cage under the scarf as well as the outer silhouette.
+    if (palette && Math.abs(y-1.255)<0.011 && Math.hypot(x,z+0.018)<0.49) locks[i] = 1;
+    const glintX = Math.sign(x)*0.229-0.018;
+    if (Math.abs(x-glintX)<0.017 && Math.abs(y-1.803)<0.018 && z>0.56) locks[i] = 1;
+    // Hold the crown of each bead eye on the coarsest mesh.
+    if (Math.abs(Math.abs(x)-0.229) < 0.025 && Math.abs(y-1.778) < 0.029 && z > 0.65) locks[i] = 1;
     for (let k=0; k<4; k++) {
       const w=weights[4*i+k], joint=joints[4*i+k];
       if (!w) continue;
@@ -119,7 +122,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const indices = Uint32Array.from(primitive.getIndices().getArray());
   const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
     indices, positions, 3, primitive.getAttribute("TEXCOORD_0").getArray(), 2,
-    palette ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, palette ? ["Permissive", "Regularize"] : [],
+    palette ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, palette ? ["Regularize"] : [],
   );
   primitive.getIndices().setArray(reduced);
   compactPrimitive(primitive);

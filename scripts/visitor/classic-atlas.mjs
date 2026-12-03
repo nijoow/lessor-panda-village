@@ -1,5 +1,4 @@
-// The original UV islands stay intact for the local player and nearby peers.
-// At a distance the small palette lets UVs interpolate coat color across those islands.
+// The continuous face map, fur tiles and feature palette share one material at every distance.
 import { createRequire } from "node:module";
 import { MathUtils } from "three";
 const require = createRequire(import.meta.url);
@@ -9,7 +8,12 @@ const width = 2048,
   tile = 240,
   x0 = height + 8,
   y0 = 8;
-export const classicBodyU = height / width;
+export const faceAtlasWidth = height / width;
+const featureColors = [[43,29,26],[60,36,30],[87,55,43],[93,51,39],[106,57,41],[135,77,53],
+  [151,93,69],[218,183,152],[245,226,198],[247,230,203],[240,220,193],[231,209,179],[219,176,135],[255,245,223]];
+export function featureUV([r,g]) {
+  return [(x0 + 0.5 + (tile-1)*r/255)/width,(y0 + 0.5 + (tile-1)*g/255)/height];
+}
 const armTileY = y0 + tile + 12;
 const coatTileY = armTileY + tile + 12;
 const clothTileY = coatTileY + tile + 12;
@@ -28,7 +32,7 @@ export function kerchiefUV(heightOnFold, fold) {
 
 function coatPatch(cloth = false) {
   const pixels = Buffer.alloc(tile * tile * 3);
-  const colors = [[49, 33, 32], [75, 48, 41], [104, 66, 50], [136, 77, 50], [189, 111, 62], [226, 152, 86]];
+  const colors = [[64, 42, 34], [95, 62, 46], [132, 85, 60], [155, 86, 50], [195, 118, 66], [222, 155, 96]];
   for (let y = 0; y < tile; y++) {
     for (let x = 0; x < tile; x++) {
       const u = MathUtils.clamp((x-1)/(tile-2), 0, 1), v = MathUtils.clamp((y-1)/(tile-2), 0, 1);
@@ -37,7 +41,7 @@ function coatPatch(cloth = false) {
       const t = MathUtils.clamp((v-0.12)/0.86,0,1);
       const phase = 2*Math.PI*(3.4*t+0.02) + 0.19*Math.sin(5*u+3*t);
       const ring = MathUtils.smoothstep(Math.cos(phase), -0.46, 0.49);
-      const copper = 0.94 - 0.34*ring*(1-MathUtils.smoothstep(t,0.87,0.98));
+      const copper = 0.94 - 0.225*ring*(1-MathUtils.smoothstep(t,0.87,0.98));
       const f = MathUtils.lerp(u,copper,MathUtils.smoothstep(t,0.13,0.35))*(colors.length-1);
       const i = Math.min(colors.length-2, Math.floor(f));
       const hem = Math.exp(-(((u-0.055)/0.025)**2));
@@ -67,9 +71,9 @@ function forepawPatch() {
         bean(0.5, 0.877, 0.031, 0.031),
         bean(0.578, 0.861, 0.029, 0.028),
       );
-      const fur = [108 - 26 * mitten + nap, 60 - 13 * mitten + nap, 43 - 6 * mitten + nap];
+      const fur = [124 - 13 * mitten + nap, 79 - 11 * mitten + nap, 56 - 8 * mitten + nap];
       pixels.set(
-        fur.map((v, k) => Math.round(MathUtils.lerp(v, [161, 103, 88][k], pads * 0.86))),
+        fur.map((v, k) => Math.round(MathUtils.lerp(v, [161, 103, 88][k], pads * 0.47))),
         (y * tile + x) * 3,
       );
     }
@@ -85,6 +89,11 @@ export async function packClassicAtlas({ data, width: oldWidth, height: oldHeigh
     const k = (data[i + 1] >> 2) * side + (data[i] >> 2);
     bins[k]++;
     blue[k] += data[i + 2];
+  }
+  for (const [r,g,b] of featureColors) {
+    const k = (g >> 2) * side + (r >> 2);
+    blue[k] += b * 4096;
+    bins[k] += 4096;
   }
   for (let i = 0; i < bins.length; i++) if (bins[i]) blue[i] /= bins[i];
   // Extend measured coat colors into empty bins. Interpolation between ginger,
@@ -149,6 +158,8 @@ export async function bakeDistancePaletteUVs(primitive) {
     }
   }
   for (let i = 0; i < samples.length; i++) {
+    // Preserve the continuous cheek, brow and smile map even on a distant peer.
+    if (uv[2*i] <= faceAtlasWidth + 1e-6) continue;
     const scale = (tile - 1) / (255 * Math.max(1, samples[i]));
     uv[2 * i] = (x0 + 0.5 + colors[i * 2] * scale) / width;
     uv[2 * i + 1] = (y0 + 0.5 + colors[i * 2 + 1] * scale) / height;

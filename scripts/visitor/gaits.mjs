@@ -153,7 +153,7 @@ function swingBrush(bones, phase, clip) {
   const running = clip === "RepaRun";
   for (const [i, name] of ["tail.01", "tail.02", "tail.03"].entries()) {
     const bone = bones.get(name);
-    const lag = i * (running ? 0.68 : 0.57);
+    const lag = i * (running ? 0.68 : clip === "RepaWalk" ? 0.84 : 0.57);
     let yaw, pitch;
     if (clip === "RepaIdle") {
       // Return to the authored attitude at the seam into sitting or waving.
@@ -164,7 +164,7 @@ function swingBrush(bones, phase, clip) {
       yaw = 0;
       pitch = [3, 7, 10][i] * airborne * Math.sin(cycle - 0.65 * i);
     } else {
-      yaw = [7.0, 9.8, 12.8][i] * Math.sin(cycle - lag) * (running ? 1.18 : 1);
+      yaw = [14.8, 20.3, 27.2][i] * Math.sin(cycle - lag) * (running ? 1.18 : 1);
       pitch = [1.9, 2.8, 4.1][i] * Math.sin(2 * cycle - 0.62 * i + 0.30) * (running ? 1.22 : 1);
     }
     const swing = new Quaternion().setFromAxisAngle(vertical, rad(yaw)).multiply(rotationX(rad(pitch)));

@@ -131,7 +131,13 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
         /^(arm|forearm)[LR]\.quaternion$/.test(track.name);
       const visitorBrush = /^Repa(Idle|Jump)$/.test(clip.name) && /^tail0[123]\.quaternion$/.test(track.name);
       const visitorStance = clip.name !== "RepaSit" && /^leg[LR]\.position$/.test(track.name);
-      if (/^(forearm|hand)[LR]\.position$/.test(track.name)) {
+      if (track.name === "head.position") {
+        const lift = visitor.scene.getObjectByName("head").position.y - source.scene.getObjectByName("head").position.y;
+        for (let i=0; i<copy.values.length; i++)
+          assert.ok(Math.abs(copy.values[i] - track.values[i] - (i%3 === 1 ? lift : 0)) < 1e-6);
+      } else if (/^tail0[23]\.position$/.test(track.name)) {
+        for (let i=0; i<copy.values.length;i++) assert.ok(Math.abs(copy.values[i]-0.76*track.values[i]) < 1e-6);
+      } else if (/^(forearm|hand)[LR]\.position$/.test(track.name)) {
         for (let i=0; i<copy.values.length; i++) assert.ok(Math.abs(copy.values[i]-0.78*track.values[i])<1e-6);
       } else if (visitorStride || visitorRestingArm || visitorBrush || visitorStance) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
       else assert.deepEqual(copy.values, track.values);

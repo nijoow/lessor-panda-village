@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AnimationMixer, Quaternion, Vector3 } from "three";
+import { AnimationMixer, Quaternion, Raycaster, Vector3 } from "three";
 import modelUrls from "../../src/constants/visitorLods.json" with { type: "json" };
 import locomotion from "../../src/constants/playerLocomotion.json" with { type: "json" };
 import { loadPlayerRig, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
@@ -63,7 +63,8 @@ test("the idle visitor's silhouette balances over its supporting pads throughout
 test("the rump and brush share a closed skin, with tapered hips and round hind paws at every distance", async () => {
   for (const [detail, url] of Object.entries(modelUrls)) {
     const { scene } = await loadPlayerRig(url);
-    const { index, attributes: { position } } = scene.getObjectByName("ClassicVisitorBody").geometry;
+    const mesh = scene.getObjectByName("ClassicVisitorBody");
+    const { index, attributes: { position } } = mesh.geometry;
     const neighbors = Array.from({ length: position.count }, () => new Map());
     for (let i=0; i<index.count; i+=3) {
       const triangle=[index.getX(i),index.getX(i+1),index.getX(i+2)];
@@ -81,6 +82,21 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
         assert.equal(faces,2,detail+" fur must have two faces along each edge");
         if (!visited.has(i)) { visited.add(i); pending.push(i); }
       }
+    }
+    const hipsY = scene.getObjectByName("hips").getWorldPosition(new Vector3()).y;
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    const headJoint = mesh.skeleton.bones.indexOf(scene.getObjectByName("head"));
+    let chin = Infinity;
+    for (let i=0;i<position.count;i++) {
+      if (skinIndex.getX(i)===headJoint && skinWeight.getX(i)>0.999) chin=Math.min(chin,position.getY(i));
+    }
+    assert.ok(Math.abs((chin-hipsY)/(1.50-hipsY)-0.75)<0.017, detail+" standing waist-to-neck proportion");
+    for(let i=0;i<24;i++){
+      const a = 2*Math.PI*i/24, dir = new Vector3(Math.sin(a),0,Math.cos(a));
+      const center = new Vector3(0,1.255,-0.018);
+      const cast = new Raycaster(center.clone().addScaledVector(dir,2),dir.clone().negate());
+      const chest = cast.intersectObject(mesh).find(hit => visited.has(hit.face.a) && hit.distance>1.45 && hit.distance<2);
+      assert.ok(chest && 2-chest.distance>0.317, detail+" shoulder volume under the scarf at "+i*15+" degrees");
     }
     const skin=[...visited].map(i => new Vector3().fromBufferAttribute(position,i));
     const width=points=>Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x));
