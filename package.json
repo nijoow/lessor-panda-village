@@ -5,8 +5,8 @@
   "author": "Woojin",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/prepare-player-transfers.mjs && next dev",
+    "build": "node scripts/prepare-player-transfers.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "visitor:rebuild": "node scripts/build-classic-visitor.mjs",
