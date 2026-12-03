@@ -12,8 +12,8 @@ export function buildVisitorSatchelGeometry(compact = false) {
     new Vector3(0.27, 1.21, -0.064), new Vector3(0.44, 1.28, 0.095),
     new Vector3(0.43, 1.28, 0.265), new Vector3(0.38, 1.23, 0.349),
     new Vector3(0.22, 1.13, 0.479), new Vector3(0.02, 1.03, 0.584),
-    new Vector3(-0.18, 0.94, 0.543), new Vector3(-0.34, 0.86, 0.469),
-    new Vector3(-0.49, 0.83, 0.329), new Vector3(-0.53, 0.85, 0.187),
+    new Vector3(-0.18, 0.94, 0.558), new Vector3(-0.34, 0.86, 0.510),
+    new Vector3(-0.50, 0.83, 0.360), new Vector3(-0.55, 0.85, 0.196),
     new Vector3(-0.50, 0.90, 0.008), new Vector3(-0.52, 0.96, -0.12),
   ]);
   const bag = new Matrix4().compose(

@@ -48,11 +48,11 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const position = primitive.getAttribute("POSITION");
   const positions = position.getArray();
   const locks = new Uint8Array(position.getCount());
-  // Keep the authored contact points for both feet in every walking and waving pose.
+  // Retain the support pads and the UV samples in the eyes, including the small catchlights.
   const soleY = position.getMin([])[1];
   for (let i = 0; i < locks.length; i++) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
-    if (palette && Math.abs(Math.abs(positions[3 * i]) - .248) < .064 &&
+    if (Math.abs(Math.abs(positions[3 * i]) - .248) < .064 &&
       Math.abs(positions[3 * i + 1] - 1.92) < .066 && positions[3 * i + 2] > .5) locks[i] = 1;
   }
   // The visitor now rocks from the heel onto the toe. Lock the low points of

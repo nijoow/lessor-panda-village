@@ -205,6 +205,29 @@ for (const [level, url] of Object.entries(modelUrls)) {
   });
 }
 
+test("the tail keeps its full middle, lateral curve and raised tapered tip at every distance", async () => {
+  for (const [detail, url] of Object.entries(modelUrls)) {
+    const { scene } = await loadPlayerRig(url);
+    const positions = scene.getObjectByName("ClassicVisitorBody").geometry.attributes.position;
+    // Cross-sections through the root, the full brush and the tip.
+    const sections = [[-1.05, -0.90], [-1.59, -1.40], [-2.16, -2.04]].map(([back, front]) => {
+      const xs = [], ys = [];
+      for (let i = 0; i < positions.count; i++) {
+        if (positions.getZ(i) <= back || positions.getZ(i) >= front) continue;
+        xs.push(positions.getX(i));
+        ys.push(positions.getY(i));
+      }
+      assert.ok(xs.length >= 6, detail + " must retain each brush section");
+      const left = Math.min(...xs), right = Math.max(...xs);
+      return { width: right - left, x: (left + right) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    });
+    const [base, middle, tip] = sections;
+    assert.ok(middle.width > base.width * 1.2 && middle.width > tip.width * 1.35, detail + " brush should taper");
+    assert.ok(Math.abs(middle.y - base.y) < 0.15 && tip.y > middle.y + 0.18, detail + " tip should turn upward");
+    assert.ok(tip.x - base.x > 0.32, detail + " brush should sweep clear of the hind paws");
+  }
+});
+
 test("the end of the striped brush follows its base with a measurable delay", async () => {
   const { scene, animations } = await loadPlayerRig(modelUrls.near);
   const body = scene.getObjectByName("ClassicVisitorBody"),

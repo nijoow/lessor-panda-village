@@ -37,6 +37,7 @@ const pitches = {
   ],
 };
 const vertical = new Vector3(0, 1, 0);
+const forward = new Vector3(0, 0, 1);
 
 function rollAt(keys, phase) {
   const i = keys.findIndex(([end]) => end > phase);
@@ -119,15 +120,17 @@ function swingArm(arm, elbow, hand, phase, side, running) {
   // backswing and the forepaw catches up on the way forward.
   const wave = phase * 2 * Math.PI + 0.29;
   const swing = -Math.cos(wave);
-  const upper = rad((running ? -14 : -2) + swing * (running ? 49 : 37));
-  const bend = rad((running ? 62 : 36) + (running ? 11 : 7) * -Math.cos(wave - 0.45));
+  const upper = rad((running ? -11 : 1) + swing * (running ? 48 : 35));
+  const bend = rad((running ? 59 : 34) + (running ? 12 : 7) * -Math.cos(wave - 0.48));
   // Begin from bind rotations each time to retain natural axial roll.
   arm.quaternion.copy(arm.userData.rest);
   elbow.quaternion.copy(elbow.userData.rest);
   arm.updateWorldMatrix(false, true);
   const direction = (pitch, spread) => new Vector3(side * spread, -Math.cos(pitch), Math.sin(pitch));
-  aim(arm, elbow, direction(upper, 0.53));
-  aim(elbow, hand, direction(upper + bend, 0.16));
+  // The elbow clears the flank on the backswing; the paw passes nearer the belly going forward.
+  const reach = (1 + swing) / 2;
+  aim(arm, elbow, direction(upper, 0.54 - 0.17 * reach));
+  aim(elbow, hand, direction(upper + bend, 0.22 - 0.27 * reach));
 }
 
 // Bring the mittens forward from the hip and turn them slightly toward the belly.
@@ -142,13 +145,26 @@ function restForepaws(bones, amount) {
   }
 }
 
-function swingBrush(bones, phase, running) {
-  const step = phase * 2 * Math.PI;
+function swingBrush(bones, phase, clip) {
+  const cycle = phase * 2 * Math.PI;
+  const running = clip === "RepaRun";
   for (const [i, name] of ["tail.01", "tail.02", "tail.03"].entries()) {
     const bone = bones.get(name);
-    const yaw = rad([8, 7, 6][i] * Math.sin(step - 0.63 * i) * (running ? 1.22 : 1));
-    const pitch = rad([3, 4, 4][i] * Math.sin(2 * step - 0.54 * i + 0.35));
-    const swing = new Quaternion().setFromAxisAngle(vertical, yaw).multiply(rotationX(pitch));
+    const lag = i * (running ? 0.68 : 0.57);
+    let yaw, pitch;
+    if (clip === "RepaIdle") {
+      // Return to the authored attitude at the seam into sitting or waving.
+      yaw = [1.5, 2.1, 3.1][i] * (Math.sin(cycle - lag) + Math.sin(lag));
+      pitch = [0.5, 0.9, 1.4][i] * (Math.cos(cycle - lag) - Math.cos(lag));
+    } else if (clip === "RepaJump") {
+      const airborne = Math.sin(Math.PI * phase) ** 2;
+      yaw = 0;
+      pitch = [3, 7, 10][i] * airborne * Math.sin(cycle - 0.65 * i);
+    } else {
+      yaw = [5.4, 7.2, 9.5][i] * Math.sin(cycle - lag) * (running ? 1.18 : 1);
+      pitch = [1.9, 2.8, 4.1][i] * Math.sin(2 * cycle - 0.62 * i + 0.30) * (running ? 1.22 : 1);
+    }
+    const swing = new Quaternion().setFromAxisAngle(vertical, rad(yaw)).multiply(rotationX(rad(pitch)));
     setWorldOrientation(bone, swing.multiply(orientation(bone)));
   }
 }
@@ -191,8 +207,8 @@ export function bakeVisitorGaits(source) {
   }
 
   const replacements = new Map();
-  const restingClips = ["RepaIdle", "RepaSitDown", "RepaStandUp"];
-  for (const clip of json.animations.filter((a) => pitches[a.name] || restingClips.includes(a.name))) {
+  const otherClips = ["RepaIdle", "RepaSitDown", "RepaStandUp", "RepaJump"];
+  for (const clip of json.animations.filter((a) => pitches[a.name] || otherClips.includes(a.name))) {
     const walkingOrRunning = Boolean(pitches[clip.name]);
     const channels = clip.channels.map((ch) => {
       const sampler = clip.samplers[ch.sampler];
@@ -201,10 +217,12 @@ export function bakeVisitorGaits(source) {
         path = ch.target.path;
       const value = path === "rotation" ? bone.quaternion : path === "translation" ? bone.position : bone.scale;
       const name = json.nodes[ch.target.node].name;
-      const changed =
-        (path === "rotation" && /^(arm|forearm)\./.test(name)) ||
-        (walkingOrRunning && ((path === "rotation" && /^(leg|shin|foot|tail)\./.test(name)) ||
-          (name === "hips" && path === "translation")));
+      const tailMotion = walkingOrRunning || clip.name === "RepaIdle" || clip.name === "RepaJump";
+      const changed = (path === "rotation" && (
+        (clip.name !== "RepaJump" && /^(arm|forearm)\./.test(name)) ||
+        (tailMotion && name.startsWith("tail.")) ||
+        (walkingOrRunning && /^(leg|shin|foot)\./.test(name))
+      )) || (walkingOrRunning && name === "hips" && (path === "rotation" || path === "translation"));
       return { accessor, input: sampler.input, value, changed, samples: [] };
     });
     const first = channels.find((ch) => ch.changed);
@@ -234,26 +252,38 @@ export function bakeVisitorGaits(source) {
           const t = (phase + (side === "R" ? 0.5 : 0)) % 1;
           const angle = rollAt(pitches[clip.name], t);
           const swing = Math.max(0, (t - stance) / (1 - stance));
-          // Compress the plush pad by 0.2 mm to center the sub-frame contact
-          // error when the mixer interpolates between neighboring support vertices.
-          const clearance = (running ? 0.075 : 0.088) * Math.sin(Math.PI * swing) ** 2 - 0.0002;
+          // The faster roll crosses more support vertices between samples. A small
+          // pad compression centers the interpolation error around the ground.
+          const clearance = (running ? 0.075 : 0.088) * Math.sin(Math.PI * swing) ** 2 - (running ? 0.00038 : 0.0002);
           const target = footTarget(bone("foot"), soles[side], angle, clearance);
           const rolled = rotationX(angle).multiply(orientation(bone("foot")));
-          const hip = point(bone("leg")),
-            knee = point(bone("shin"));
+          return { side, bone, t, target, rolled };
+        });
+        // Keep the original sole targets while the pelvis transfers weight to the supporting leg.
+        const stride = phase * 2 * Math.PI;
+        const load = Math.sin(stride);
+        const pelvis = new Quaternion().setFromAxisAngle(vertical, rad((running ? 3.5 : 2.8) * Math.cos(stride)));
+        pelvis.multiply(new Quaternion().setFromAxisAngle(forward, rad((running ? 1.7 : 2.3) * load)));
+        pelvis.multiply(rotationX(rad(running ? 3.8 : 1.2)));
+        hips.position.x -= (running ? 0.015 : 0.024) * load;
+        setWorldOrientation(hips, pelvis.multiply(orientation(hips)));
+        for (const { bone, target } of feet) {
+          const hip = point(bone("leg")), knee = point(bone("shin"));
           const reach = hip.distanceTo(knee) + knee.distanceTo(point(bone("foot"))) - 0.001;
           const span = (target.x - hip.x) ** 2 + (target.z - hip.z) ** 2;
           lift = Math.min(lift, target.y + Math.sqrt(Math.max(0, reach ** 2 - span)) - hip.y);
-          return { side, bone, t, target, rolled };
-        });
+        }
         hips.position.y += lift;
         hips.updateWorldMatrix(false, true);
-        swingBrush(bones, phase, running);
+        swingBrush(bones, phase, clip.name);
         for (const { side, bone, t, target, rolled } of feet) {
           placeFoot(bone("leg"), bone("shin"), bone("foot"), target, rolled);
           swingArm(bone("arm"), bone("forearm"), bone("hand"), t, side === "L" ? -1 : 1, running);
         }
+      } else if (clip.name === "RepaJump") {
+        swingBrush(bones, phase, clip.name);
       } else {
+        if (clip.name === "RepaIdle") swingBrush(bones, phase, clip.name);
         let amount = 1;
         if (clip.name === "RepaSitDown") amount = 1 - MathUtils.smoothstep(phase, 0, 0.5);
         if (clip.name === "RepaStandUp") amount = MathUtils.smoothstep(phase, 0.5, 1);

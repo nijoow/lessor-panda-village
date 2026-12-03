@@ -8,6 +8,16 @@ const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 
+// Keep the brush attached low on the rump. Its weight drops the middle
+// before the distal rings curl out to the side and back up.
+function brushCenter(t) {
+  return new Vector3(
+    0.73 * t * t - 0.075 * Math.sin(Math.PI * t),
+    0.69 - 0.18 * Math.sin(Math.PI * t) + 0.50 * t * t,
+    -0.58 - 1.54 * t - 0.095 * Math.sin(Math.PI * t),
+  );
+}
+
 export async function loadClassicMesh(source) {
   const json = structuredClone(source.json);
   // Decode the quantized authoring mesh without initializing browser texture loaders in Node.
@@ -109,11 +119,11 @@ export function fitClassicSkin(classic, jointNames) {
     py += pad * toe * (0.024 + 0.055 * Math.sin(Math.PI * smooth(0.005, 0.23, y)));
     // Open the front arch between the thighs while keeping the back of the rump seated.
     py +=
-      0.09 *
-      (1 - smooth(0.08, 0.42, side)) *
-      smooth(0.2, 0.38, y) *
-      (1 - smooth(0.54, 0.83, y)) *
-      smooth(0.29, 0.58, z) *
+      0.118 *
+      (1 - smooth(0.07, 0.41, side)) *
+      smooth(0.19, 0.38, y) *
+      (1 - smooth(0.48, 1.00, y)) *
+      smooth(0.33, 0.67, z) *
       (1 - tail);
     const sole = 1 - smooth(0.04, 0.2, y);
     py += sole * (0.041 * ((z - 0.51) / 0.23) ** 2 + 0.02 * ((side - 0.29) / 0.18) ** 2);
@@ -137,6 +147,19 @@ export function fitClassicSkin(classic, jointNames) {
       pz -= (z - 0.48) * inset;
     }
 
+    // Shape the belly below the scarf, taper the ribcage under the shoulders
+    // and separate the ankle from the round thigh. Preserve the seat and soles.
+    const body = (1 - head) * (1 - tail);
+    const belly = Math.exp(-(((y - 0.69) / 0.30) ** 2));
+    const ribcage = Math.exp(-(((y - 1.10) / 0.18) ** 2));
+    px *= 1 + body * (0.075 * belly - 0.045 * ribcage);
+    pz += body * belly * smooth(0.02, 0.40, pz) * 0.035;
+    const thighVolume = Math.exp(-(((y - 0.39) / 0.12) ** 2));
+    const ankleTaper = Math.exp(-(((y - 0.20) / 0.085) ** 2));
+    const hindLeg = body * smooth(0.13, 0.24, y) * (1 - smooth(0.47, 0.65, y));
+    px += hindLeg * (px - sign * 0.32) * (0.11 * thighVolume - 0.28 * ankleTaper);
+    pz += hindLeg * (pz - 0.19) * (0.08 * thighVolume - 0.22 * ankleTaper);
+
     // Reshape each cross-section around the curved axis of the brush. Its
     // striped coat stays attached as the broad middle narrows into a round tip.
     const tailDepth = Math.max(0, -z - 0.08);
@@ -156,11 +179,18 @@ export function fitClassicSkin(classic, jointNames) {
     }
     const t = Math.min(1, depth / 1.28);
     const follow = tail * smooth(0.0, 0.19, t);
-    const centerY = 0.69 + 0.32 * Math.sin(Math.PI * 0.56 * t);
-    const girth = 1 - 0.17 * smooth(0.03, 0.43, t) - 0.19 * smooth(0.58, 1, t);
-    px += follow * (radialX * girth - x + 0.13 * t + 0.44 * smooth(0.18, 1, t));
-    py += follow * (radialY * girth + centerY - y + 0.23 * smooth(0.35, 0.99, t) - 0.075 * Math.sin(Math.PI * t));
-    pz -= follow * (depth - tailDepth + 0.27 * t + 0.12 * Math.sin(Math.PI * t));
+    if (follow > 0) {
+      const center = brushCenter(t);
+      const tangent = brushCenter(Math.min(1, t + 0.001)).sub(brushCenter(Math.max(0, t - 0.001))).normalize();
+      const across = new Vector3(-tangent.z, 0, tangent.x).normalize();
+      const up = new Vector3().crossVectors(across, tangent);
+      const girth = 0.94 - 0.11 * smooth(0.03, 0.36, t) + 0.10 * Math.sin(Math.PI * t)
+        - 0.31 * smooth(0.48, 1, t);
+      center.addScaledVector(across, radialX * girth).addScaledVector(up, radialY * girth);
+      px += follow * (center.x - x);
+      py += follow * (center.y - y);
+      pz += follow * (center.z - (z - 0.5));
+    }
     position.set([px, py, pz], 3 * i);
     if (y < 0.08) padMinimum[Number(x > 0)] = Math.min(padMinimum[Number(x > 0)], py);
 

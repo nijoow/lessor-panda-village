@@ -173,9 +173,9 @@ const inverseBinds = Float32Array.from({ length: bind.accessor.count * 16 }, (_,
 const rest = (name) => new Matrix4().fromArray(inverseBinds, 16 * jointNames.indexOf(name)).invert();
 const anchor = new Vector3().setFromMatrixPosition(rest("tail.01"));
 const axis = new Vector3().setFromMatrixPosition(rest("tail.03")).sub(anchor).normalize();
-const turn = new Quaternion().setFromUnitVectors(axis, new Vector3(0.26, 0.21, -0.94).normalize());
+const turn = new Quaternion().setFromUnitVectors(axis, new Vector3(0.19, 0.045, -0.98).normalize());
 const frame = new Matrix4().makeRotationFromQuaternion(turn);
-frame.setPosition(new Vector3(0.015, 0.75, -0.56).sub(anchor.clone().applyQuaternion(turn)));
+frame.setPosition(new Vector3(0.012, 0.72, -0.56).sub(anchor.clone().applyQuaternion(turn)));
 const hipsRest = rest("hips");
 const pivot = hipsRest.clone().invert().multiply(frame).multiply(hipsRest);
 hips.children[hips.children.indexOf(tail)] = json.nodes.length;
