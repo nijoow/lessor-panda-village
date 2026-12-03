@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { bakeDistancePaletteUVs } from "./classic-atlas.mjs";
 import { brushFrame } from "./classic-body.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
@@ -35,8 +34,8 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const bindTransform = body.getWorldMatrix();
   root.getDefaultScene().addChild(body);
   body.setMatrix(bindTransform);
-  const palette = name === "far";
-  if (palette) await bakeDistancePaletteUVs(primitive);
+  // Keep the authored UVs. Tail rings and corneal roughness occupy separate atlas islands.
+  const far = name === "far";
   primitive.setMaterial(null);
   for (const clip of root.listAnimations()) {
     for (const channel of clip.listChannels()) channel.dispose();
@@ -57,9 +56,16 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
     const x = positions[3*i], y = positions[3*i+1], z = positions[3*i+2];
     // The inner toe grooves must remain distinct when the sole is reduced to a few rings.
-    if (palette && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
+    if (far && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
     // Support the upper rib cage under the scarf as well as the outer silhouette.
-    if (palette && Math.abs(y-1.255)<0.011 && Math.hypot(x,z+0.018)<0.49) locks[i] = 1;
+    if (far && Math.abs(y-1.255)<0.011 && Math.hypot(x,z+0.018)<0.49) locks[i] = 1;
+    // Keep the nose tip and its two nostril wings in front of the paired muzzle pads.
+    if (far && z > 0.707 && Math.abs(y - 1.667) < 0.044 &&
+        (Math.abs(x) < 0.009 || Math.abs(Math.abs(x) - 0.041) < 0.007)) locks[i] = 1;
+    if (far && z > 0.55 && y < 1.778 && y > 1.68) {
+      const eyeRadius = Math.hypot((Math.abs(x) - 0.229) / 0.077, (y - 1.778) / 0.086);
+      if (Math.abs(eyeRadius - 0.76) < 0.015) locks[i] = 1;
+    }
     const glintX = Math.sign(x)*0.229-0.018;
     if (Math.abs(x-glintX)<0.017 && Math.abs(y-1.803)<0.018 && z>0.56) locks[i] = 1;
     // Hold the crown of each bead eye on the coarsest mesh.
@@ -77,7 +83,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   }
   // A plain-colored forearm still needs vertices driven by its own joint after decimation.
   for (const { vertices } of indicesByJoint.values()) for (const i of vertices) locks[i]=1;
-  if (palette) {
+  if (far) {
     // Keep a few points around each cross-section of the welded brush, including the root.
     for (const t of [0.21,0.32,0.44,0.55,0.66,0.77,0.87,0.92,0.955,0.978,0.99]) {
       const { center, tangent, across, up } = brushFrame(t);
@@ -101,7 +107,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     for (let i = 0; i < locks.length; i++) {
       if (positions[3 * i + 1] < soleY + .14 && positions[3 * i] * side > .05) pad.push(i);
     }
-    if (palette) {
+    if (far) {
       // Support the sides of the round pad as well as its rolling center line.
       for (const x of [0.17,0.36]) for (const z of [-0.25,-0.16,-0.07,0.03,0.075]) {
         let nearest = -1, best = Infinity;
@@ -122,7 +128,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const indices = Uint32Array.from(primitive.getIndices().getArray());
   const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
     indices, positions, 3, primitive.getAttribute("TEXCOORD_0").getArray(), 2,
-    palette ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, palette ? ["Regularize"] : [],
+    far ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, far ? ["Regularize"] : [],
   );
   primitive.getIndices().setArray(reduced);
   compactPrimitive(primitive);

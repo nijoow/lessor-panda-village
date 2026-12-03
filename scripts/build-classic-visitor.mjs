@@ -26,7 +26,7 @@ const arms = buildClassicArms(jointNames);
 const fur = buildClassicBody(jointNames);
 const scarf = buildKerchief(jointNames);
 const head = buildClassicHead(jointNames);
-const imageBytes = await packClassicAtlas(buildClassicCoat());
+const [colorMap, normalMap, roughnessMap] = await packClassicAtlas(buildClassicCoat());
 await MeshoptSimplifier.ready;
 const furPositions = Float32Array.from(fur.position);
 const pawLocks = Uint8Array.from({ length: furPositions.length / 3 }, (_, i) =>
@@ -181,15 +181,24 @@ changed.set(bind.accessor.bufferView, Buffer.from(inverseBinds.buffer));
 
 const material = json.materials[0],
   image = json.images[json.textures[material.pbrMetallicRoughness.baseColorTexture.index].source];
-const oldNormal = json.images[json.textures[material.normalTexture.index].source];
-changed.set(oldNormal.bufferView, Buffer.alloc(4));
-changed.set(image.bufferView, imageBytes);
-delete material.normalTexture;
+const sourceNormal = json.images[json.textures[material.normalTexture.index].source];
+const roughnessView = json.bufferViews.length;
+json.bufferViews.push({ buffer: 0, byteLength: roughnessMap.length });
+changed.set(image.bufferView, colorMap);
+changed.set(sourceNormal.bufferView, normalMap);
+changed.set(roughnessView, roughnessMap);
 delete material.doubleSided;
-material.name = "Rust fur and vermilion kerchief";
-material.pbrMetallicRoughness = { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.88 };
-json.images = [{ ...image, name: "Classic red panda coat", mimeType: "image/jpeg" }];
-json.textures = [{ sampler: 0, source: 0 }];
+material.name = "Ginger and cocoa plush";
+material.normalTexture = { index: 1, scale: 0.48 };
+material.pbrMetallicRoughness = {
+  baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1, metallicRoughnessTexture: { index: 2 },
+};
+json.images = [
+  { ...image, name: "Coat markings and facial features", mimeType: "image/jpeg" },
+  { ...sourceNormal, name: "Brushed coat nap", mimeType: "image/jpeg" },
+  { bufferView: roughnessView, name: "Fur, cornea, nose and kerchief roughness", mimeType: "image/png" },
+];
+json.textures = json.images.map((_, source) => ({ sampler: 0, source }));
 mesh.name = "Classic red panda";
 json.nodes.find((n) => n.mesh === 0).name = "ClassicVisitorBody";
 json.asset.extras = { visitorSource: "classic-plush", motionSource: "repa-quality" };
