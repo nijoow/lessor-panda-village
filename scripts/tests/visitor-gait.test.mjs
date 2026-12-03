@@ -64,19 +64,23 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
   for (const [detail, url] of Object.entries(modelUrls)) {
     const { scene } = await loadPlayerRig(url);
     const { index, attributes: { position } } = scene.getObjectByName("ClassicVisitorBody").geometry;
-    const neighbors = Array.from({ length: position.count }, () => new Set());
+    const neighbors = Array.from({ length: position.count }, () => new Map());
     for (let i=0; i<index.count; i+=3) {
       const triangle=[index.getX(i),index.getX(i+1),index.getX(i+2)];
       for (let k=0; k<3; k++) {
         const a=triangle[k], b=triangle[(k+1)%3];
-        neighbors[a].add(b); neighbors[b].add(a);
+        neighbors[a].set(b,(neighbors[a].get(b) ?? 0)+1);
+        neighbors[b].set(a,(neighbors[b].get(a) ?? 0)+1);
       }
     }
     let tip=0;
     for (let i=1; i<position.count; i++) if (position.getZ(i)<position.getZ(tip)) tip=i;
     const visited=new Set([tip]), pending=[tip];
     while (pending.length) {
-      for (const i of neighbors[pending.pop()]) if (!visited.has(i)) { visited.add(i); pending.push(i); }
+      for (const [i,faces] of neighbors[pending.pop()]) {
+        assert.equal(faces,2,detail+" fur must have two faces along each edge");
+        if (!visited.has(i)) { visited.add(i); pending.push(i); }
+      }
     }
     const skin=[...visited].map(i => new Vector3().fromBufferAttribute(position,i));
     const width=points=>Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x));
@@ -86,8 +90,25 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
       const depth=Math.max(...foot.map(p=>p.z))-Math.min(...foot.map(p=>p.z));
       assert.ok(width(foot)>depth*0.77, detail+" should have a wide, compact paw");
     }
-    const middle=skin.filter(p=>p.y>=0.83 && p.y<=1.02 && p.z>-0.2);
-    const hips=skin.filter(p=>p.y>=0.46 && p.y<=0.54 && p.z>-0.2);
+    // At a distance a long triangle can span the whole measurement band.
+    // Intersect the skin itself so the result does not depend on vertex placement.
+    const sectionAt = y => {
+      const section=[];
+      const a=new Vector3(), b=new Vector3();
+      for (const i of visited) {
+        a.fromBufferAttribute(position,i);
+        for (const j of neighbors[i].keys()) {
+          if (i>=j) continue;
+          b.fromBufferAttribute(position,j);
+          if ((a.y>y)===(b.y>y)) continue;
+          const point=new Vector3().lerpVectors(a,b,(y-a.y)/(b.y-a.y));
+          if (point.z>-0.2) section.push(point);
+        }
+      }
+      assert.ok(section.length>=6,detail+" must expose a section through the torso");
+      return section;
+    };
+    const middle=sectionAt(0.92), hips=sectionAt(0.50);
     assert.ok(width(hips)<width(middle)*0.93, detail+" should taper from ribcage to legs");
     assert.ok(Math.max(...middle.map(p=>p.z))<0.41, detail+" belly should follow the chest in profile");
   }

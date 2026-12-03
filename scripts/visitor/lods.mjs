@@ -19,7 +19,7 @@ const { MeshoptSimplifier } = fromCli("meshoptimizer");
 
 const levels = [
   { name: "medium", ratio: 0.28, error: 0.008 },
-  { name: "far", ratio: 0.09, error: 0.025 },
+  { name: "far", ratio: 0.09, error: 0.045 },
 ];
 
 async function reduceGeometry(io, bytes, { name, ratio, error }) {
@@ -60,6 +60,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     const x = positions[3 * i], y = positions[3 * i + 1], z = positions[3 * i + 2];
     if (palette && Math.abs(Math.abs(x) - 0.601) < 0.081 && Math.abs(y - 2.46) < 0.097 && z > 0) locks[i] = 1;
     if (palette && Math.abs(Math.abs(x)-0.21)<0.074 && Math.abs(y-2.15)<0.058 && z>0.40) locks[i]=1;
+    if (palette && Math.abs(x)<0.068 && Math.abs(y-1.75)<0.047 && z>0.59) locks[i]=1;
     for (let k=0; k<4; k++) {
       const w=weights[4*i+k], joint=joints[4*i+k];
       if (!w) continue;
@@ -97,6 +98,17 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     for (let i = 0; i < locks.length; i++) {
       if (positions[3 * i + 1] < soleY + .14 && positions[3 * i] * side > .05) pad.push(i);
     }
+    if (palette) {
+      // Support the sides of the round pad as well as its rolling center line.
+      for (const x of [0.17,0.36]) for (const z of [-0.25,-0.16,-0.07,0.03,0.075]) {
+        let nearest = -1, best = Infinity;
+        for (const i of pad) {
+          const distance = (positions[3*i]-side*x)**2 + (positions[3*i+2]-z)**2 + (positions[3*i+1]-soleY)**2;
+          if (distance<best) { nearest=i; best=distance; }
+        }
+        if (nearest>=0) locks[nearest]=1;
+      }
+    }
     for (let degrees = -30; degrees <= 64; degrees += 2) {
       const angle = degrees * Math.PI / 180;
       const height = i => Math.cos(angle) * positions[3 * i + 1] - Math.sin(angle) * positions[3 * i + 2];
@@ -107,7 +119,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const indices = Uint32Array.from(primitive.getIndices().getArray());
   const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
     indices, positions, 3, primitive.getAttribute("TEXCOORD_0").getArray(), 2,
-    palette ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, palette ? ["Permissive"] : [],
+    palette ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, palette ? ["Permissive", "Regularize"] : [],
   );
   primitive.getIndices().setArray(reduced);
   compactPrimitive(primitive);
