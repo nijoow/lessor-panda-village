@@ -55,12 +55,12 @@ export const InteractionPrompt = () => {
             exit={{ opacity: 0, y: 8, scale: 0.95 }}
             transition={{ type: "spring", damping: 20, stiffness: 200 }}
             onClick={onClick}
-            className="glass-card pointer-events-auto flex min-h-11 items-center gap-3 rounded-full border-white/25 px-5 py-3 shadow-xl transition-colors hover:bg-white/30"
+            className="hud-surface hud-action pointer-events-auto px-4"
           >
-            <span className="hidden sm:flex items-center justify-center w-7 h-7 rounded-lg bg-white/90 text-gray-800 text-sm font-black shadow">
+            <span className="mouse-guide hud-key">
               E
             </span>
-            <span className="text-sm font-bold text-white drop-shadow">
+            <span className="text-sm">
               {label}
             </span>
           </motion.button>
