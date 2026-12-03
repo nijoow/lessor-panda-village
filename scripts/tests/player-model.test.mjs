@@ -127,7 +127,9 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
       assert.deepEqual(copy.times, track.times);
       const visitorStride = /^Repa(Walk|Run)$/.test(clip.name) &&
         /^(?:hips\.position|(?:(?:leg|shin|foot|arm|forearm)[LR]|tail0[123])\.quaternion)$/.test(track.name);
-      if (visitorStride) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
+      const visitorRestingArm = /^Repa(Idle|SitDown|StandUp)$/.test(clip.name) &&
+        /^(arm|forearm)[LR]\.quaternion$/.test(track.name);
+      if (visitorStride || visitorRestingArm) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
       else assert.deepEqual(copy.values, track.values);
     }
   }
