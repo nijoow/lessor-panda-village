@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { assetPath } from "./lib/assets.mjs";
+import { assetPath, manifest, sourcePath } from "./lib/assets.mjs";
 import { accessorInfo, encodeGlb, parseGlb, readComponent, readGlb, writeGlb } from "./lib/glb.mjs";
 import { buildVisitorLods } from "./visitor/lods.mjs";
 import { bakeVisitorGaits } from "./visitor/gaits.mjs";
@@ -12,7 +12,7 @@ import { packClassicAtlas } from "./visitor/classic-atlas.mjs";
 import { armLengthScale, buildClassicArms } from "./visitor/classic-arms.mjs";
 import { buildClassicBody, buildKerchief, neckY } from "./visitor/classic-body.mjs";
 import { buildClassicCoat } from "./visitor/classic-coat.mjs";
-import { buildClassicHead } from "./visitor/classic-head.mjs";
+import { buildClassicHead, readClassicScan } from "./visitor/classic-head.mjs";
 
 const fromCli = createRequire(import.meta.resolve("@gltf-transform/cli"));
 const { MeshoptSimplifier } = fromCli("meshoptimizer");
@@ -25,8 +25,9 @@ const jointNames = json.skins[0].joints.map((i) => json.nodes[i].name);
 const arms = buildClassicArms(jointNames);
 const fur = buildClassicBody(jointNames);
 const scarf = buildKerchief(jointNames);
-const head = buildClassicHead(jointNames);
-const [colorMap, normalMap, roughnessMap] = await packClassicAtlas(buildClassicCoat());
+const source = readGlb(sourcePath(manifest.player.sources.base));
+const scan = await readClassicScan(source);
+const [colorMap, normalMap, roughnessMap] = await packClassicAtlas(await buildClassicCoat(source, scan));
 await MeshoptSimplifier.ready;
 const furPositions = Float32Array.from(fur.position);
 const pawLocks = Uint8Array.from({ length: furPositions.length / 3 }, (_, i) =>
@@ -59,7 +60,9 @@ for (const [key, size] of [
   fur[key] = packed;
 }
 fur.indices = furIndices;
-const parts = [fur, arms, scarf, head];
+const parts = [fur, arms, scarf];
+const headBudget = 18000 - parts.reduce((faces, part) => faces + part.indices.length / 3, 0);
+parts.push(buildClassicHead(scan, jointNames, MeshoptSimplifier, headBudget));
 let count = 0;
 const assembled = [];
 for (const part of parts) {
@@ -189,7 +192,7 @@ changed.set(sourceNormal.bufferView, normalMap);
 changed.set(roughnessView, roughnessMap);
 delete material.doubleSided;
 material.name = "Ginger and cocoa plush";
-material.normalTexture = { index: 1, scale: 0.48 };
+material.normalTexture = { index: 1, scale: 0.35 };
 material.pbrMetallicRoughness = {
   baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1, metallicRoughnessTexture: { index: 2 },
 };
@@ -201,7 +204,7 @@ json.images = [
 json.textures = json.images.map((_, source) => ({ sampler: 0, source }));
 mesh.name = "Classic red panda";
 json.nodes.find((n) => n.mesh === 0).name = "ClassicVisitorBody";
-json.asset.extras = { visitorSource: "classic-plush", motionSource: "repa-quality" };
+json.asset.extras = { visitorSource: "classic-plush", headSource: manifest.player.sources.base, motionSource: "repa-quality" };
 
 let size = 0;
 const chunks = [];

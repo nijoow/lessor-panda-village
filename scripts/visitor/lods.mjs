@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { brushFrame } from "./classic-body.mjs";
+import { headSeatOffset } from "./classic-head.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
 import { triangles, validatePlayerLod } from "../lib/player-lod.mjs";
@@ -34,7 +35,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const bindTransform = body.getWorldMatrix();
   root.getDefaultScene().addChild(body);
   body.setMatrix(bindTransform);
-  // Keep the authored UVs. Tail rings and corneal roughness occupy separate atlas islands.
+  // Keep the authored UVs. The distant players reuse the original face UVs, tail rings and finish map.
   const far = name === "far";
   primitive.setMaterial(null);
   for (const clip of root.listAnimations()) {
@@ -59,17 +60,6 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     if (far && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
     // Support the upper rib cage under the scarf as well as the outer silhouette.
     if (far && Math.abs(y-1.255)<0.011 && Math.hypot(x,z+0.018)<0.49) locks[i] = 1;
-    // Keep the nose tip and its two nostril wings in front of the paired muzzle pads.
-    if (far && z > 0.707 && Math.abs(y - 1.667) < 0.044 &&
-        (Math.abs(x) < 0.009 || Math.abs(Math.abs(x) - 0.041) < 0.007)) locks[i] = 1;
-    if (far && z > 0.55 && y < 1.778 && y > 1.68) {
-      const eyeRadius = Math.hypot((Math.abs(x) - 0.229) / 0.077, (y - 1.778) / 0.086);
-      if (Math.abs(eyeRadius - 0.76) < 0.015) locks[i] = 1;
-    }
-    const glintX = Math.sign(x)*0.229-0.018;
-    if (Math.abs(x-glintX)<0.017 && Math.abs(y-1.803)<0.018 && z>0.56) locks[i] = 1;
-    // Hold the crown of each bead eye on the coarsest mesh.
-    if (Math.abs(Math.abs(x)-0.229) < 0.025 && Math.abs(y-1.778) < 0.029 && z > 0.65) locks[i] = 1;
     for (let k=0; k<4; k++) {
       const w=weights[4*i+k], joint=joints[4*i+k];
       if (!w) continue;
@@ -80,6 +70,23 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
         if (score>scores[axis]) { scores[axis]=score; vertices[axis]=i; }
       }
     }
+  }
+  // Sample a few landmarks on the front of the original scan. Locking whole
+  // UV islands here would spend the distant mesh budget on just the eyes.
+  const faceLandmarks = [[0, 1.753, 0.86], [0, 1.636, 0.812]];
+  for (const side of [-1, 1]) {
+    const cx = side * 0.248;
+    faceLandmarks.push([cx, 1.923, 0.651], [cx - 0.016, 1.950, 0.644],
+      [cx, 1.873, 0.645], [cx - 0.054, 1.919, 0.628], [cx + 0.054, 1.919, 0.628],
+      [side * 0.047, 1.620, 0.803], [side * 0.084, 1.643, 0.791], [side * 0.050, 1.764, 0.846]);
+  }
+  for (const [x, y, z] of faceLandmarks) {
+    let nearest = 0, best = Infinity;
+    for (let i = 0; i < locks.length; i++) {
+      const error = (positions[3*i] - x)**2 + (positions[3*i+1] - (y + headSeatOffset))**2 + (positions[3*i+2] - z)**2;
+      if (error < best) { best = error; nearest = i; }
+    }
+    locks[nearest] = 1;
   }
   // A plain-colored forearm still needs vertices driven by its own joint after decimation.
   for (const { vertices } of indicesByJoint.values()) for (const i of vertices) locks[i]=1;
@@ -128,7 +135,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const indices = Uint32Array.from(primitive.getIndices().getArray());
   const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
     indices, positions, 3, primitive.getAttribute("TEXCOORD_0").getArray(), 2,
-    far ? [.65, .65] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, far ? ["Regularize"] : [],
+    far ? [.22, .22] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, far ? ["Regularize"] : [],
   );
   primitive.getIndices().setArray(reduced);
   compactPrimitive(primitive);
