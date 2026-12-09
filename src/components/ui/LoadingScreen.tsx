@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { VILLAGE_NAME } from "@/constants/villageBrand";
 import { useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 
@@ -27,12 +29,16 @@ export function LoadingScreen({ progress, onComplete }: { progress: number; onCo
   }, [progress, reduceMotion, onComplete]);
 
   return (
-    <div className="entry-loading">
-      <div className="entry-progress-label">
-        <label htmlFor="entry-progress">마을 불러오는 중</label>
-        <span aria-hidden="true">{display}%</span>
+    <section className="village-loading" aria-labelledby="loading-title">
+      <div className="entry-loading">
+        <Image className="loading-walkers" src="/images/village/walkers.webp" alt="" width={140} height={84} />
+        <h1 id="loading-title" className="village-wordmark">{VILLAGE_NAME}</h1>
+        <div className="entry-progress-label">
+          <label htmlFor="entry-progress">마을 불러오는 중</label>
+          <span aria-hidden="true">{display}%</span>
+        </div>
+        <progress id="entry-progress" value={display} max={100} />
       </div>
-      <progress id="entry-progress" value={display} max={100} />
-    </div>
+    </section>
   );
 }

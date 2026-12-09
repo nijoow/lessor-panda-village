@@ -1,5 +1,4 @@
-// Preserve the classic face and coat, fit the sculpt and free-moving forepaws,
-// and bake the visitor's strides onto the village's nine-action skeleton.
+// Fit the visitor's marked face and plush body to the village's nine-action rig.
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,133 +8,78 @@ import { assetPath, manifest, sourcePath } from "./lib/assets.mjs";
 import { accessorInfo, encodeGlb, parseGlb, readComponent, readGlb, writeGlb } from "./lib/glb.mjs";
 import { buildVisitorLods } from "./visitor/lods.mjs";
 import { bakeVisitorGaits } from "./visitor/gaits.mjs";
-import { classicBodyU, packClassicAtlas } from "./visitor/classic-atlas.mjs";
-import { buildClassicArms } from "./visitor/classic-arms.mjs";
+import { packClassicAtlas } from "./visitor/classic-atlas.mjs";
+import { armLengthScale, buildClassicArms } from "./visitor/classic-arms.mjs";
+import { buildClassicBody, buildKerchief, neckY } from "./visitor/classic-body.mjs";
 import { buildClassicCoat } from "./visitor/classic-coat.mjs";
-import { loadClassicMesh, fitClassicSkin } from "./visitor/classic-skin.mjs";
+import { buildClassicHead, readClassicScan } from "./visitor/classic-head.mjs";
 
 const fromCli = createRequire(import.meta.resolve("@gltf-transform/cli"));
 const { MeshoptSimplifier } = fromCli("meshoptimizer");
-const classic = readGlb(sourcePath(manifest.player.sources.base));
+const hindPawSetback = 0.32;
 const rig = readGlb(assetPath("/models/player/repa-quality.glb"));
 const { json, bin } = rig,
   mesh = json.meshes[0],
   primitive = mesh.primitives[0];
 const jointNames = json.skins[0].joints.map((i) => json.nodes[i].name);
 const arms = buildClassicArms(jointNames);
-const original = await loadClassicMesh(classic);
-const albedo = await buildClassicCoat(classic, original);
-const { position, joints, weights, flankWeights } = fitClassicSkin(original, jointNames);
-
-// UV islands on the original scan can share a physical vertex. Use one rest
-// position, skin and area-weighted normal there so movement cannot open a seam.
-const { weld } = original;
-for (let i = 0; i < weld.length; i++) {
-  const other = weld[i];
-  if (other !== i) {
-    position.copyWithin(3 * i, 3 * other, 3 * other + 3);
-    joints.copyWithin(4 * i, 4 * other, 4 * other + 4);
-    weights.copyWithin(4 * i, 4 * other, 4 * other + 4);
-  }
-}
-const normal = new Float32Array(position.length);
-const a = new Vector3(),
-  b = new Vector3(),
-  c = new Vector3();
-for (let k = 0; k < original.indices.length; k += 3) {
-  const ia = original.indices[k],
-    ib = original.indices[k + 1],
-    ic = original.indices[k + 2];
-  a.fromArray(position, 3 * ia);
-  b.fromArray(position, 3 * ib);
-  c.fromArray(position, 3 * ic);
-  const n = b.sub(a).cross(c.sub(a));
-  for (const i of [weld[ia], weld[ib], weld[ic]]) {
-    normal[3 * i] += n.x;
-    normal[3 * i + 1] += n.y;
-    normal[3 * i + 2] += n.z;
-  }
-}
-for (let i = 0; i < weld.length; i++) {
-  const j = weld[i];
-  if (j !== i) {
-    normal.copyWithin(3 * i, 3 * j, 3 * j + 3);
-    continue;
-  }
-  a.fromArray(normal, 3 * j).normalize();
-  if (flankWeights[j] > 0) {
-    b.fromArray(position, 3 * j);
-    // Smooth the revealed side as one coat surface across the old wrist crease.
-    b.set(b.x / 0.55 ** 2, (b.y - 0.83) * 0.8, (b.z + 0.02) / 0.51 ** 2).normalize();
-    a.lerp(b, flankWeights[j]).normalize();
-  }
-  a.toArray(normal, 3 * i);
-}
-
+const fur = buildClassicBody(jointNames);
+const scarf = buildKerchief(jointNames);
+const source = readGlb(sourcePath(manifest.player.sources.base));
+const scan = await readClassicScan(source);
+const [colorMap, normalMap, roughnessMap] = await packClassicAtlas(await buildClassicCoat(source, scan));
 await MeshoptSimplifier.ready;
-const imageBytes = await packClassicAtlas(albedo);
-const uv = original.texcoords;
-for (let i = 0; i < uv.length; i += 2) uv[i] *= classicBodyU;
-const locks = new Uint8Array(original.points.length);
-// Mesh reduction favors flat-color fur. Preserve real cross-sections all the
-// way around the brush, with closer sampling at the curved end.
-const brushRings = new Map();
-for (const [i, p] of original.points.entries()) {
-  if (i !== weld[i] || p.z > -0.29) continue;
-  const depth = Math.min(1, (-p.z - 0.08) / 1.28);
-  const axial = (13 * Math.asin(depth)) / (Math.PI / 2);
-  const centerY = 0.69 + 0.32 * Math.sin(Math.PI * 0.56 * depth);
-  const angle = (24 * Math.atan2((p.y - centerY) / 0.48, p.x / 0.51)) / (2 * Math.PI);
-  const row = Math.round(axial),
-    col = Math.round(angle);
-  const key = row * 24 + ((col + 24) % 24),
-    distance = (axial - row) ** 2 + (angle - col) ** 2;
-  if (distance < (brushRings.get(key)?.distance ?? Infinity)) brushRings.set(key, { i, distance });
-}
-for (const { i } of brushRings.values()) locks[i] = 1;
-for (const side of [-1, 1]) {
-  let low = Infinity;
-  for (let i = 0; i < locks.length; i++) if (position[3 * i] * side > 0) low = Math.min(low, position[3 * i + 1]);
-  for (let i = 0; i < locks.length; i++)
-    if (position[3 * i] * side > 0 && position[3 * i + 1] < low + 0.0002) locks[i] = 1;
-}
-// Keep silhouette and skin gradients at the knees and brush even on
-// broad, uniformly colored triangles where UV error alone is almost zero.
-const fields = ["head", "spine", "leg", "shin", "foot", "tail"];
-const stride = fields.length + 2,
-  metrics = new Float32Array(original.points.length * stride);
-for (let i = 0; i < original.points.length; i++) {
-  const start = i * stride;
-  metrics[start] = uv[2 * i];
-  metrics[start + 1] = uv[2 * i + 1];
-  for (let k = 0; k < 4; k++) {
-    const name = jointNames[joints[4 * i + k]].split(".")[0],
-      field = fields.indexOf(name);
-    if (field >= 0) metrics[start + 2 + field] += weights[4 * i + k];
-  }
-}
-const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
-  Uint32Array.from(original.indices),
-  position,
-  3,
-  metrics,
-  stride,
-  [0.16, 0.16, ...fields.map(() => 0.18)],
-  locks,
-  18000 * 3 - arms.indices.length,
-  0.017,
+const furPositions = Float32Array.from(fur.position);
+const pawLocks = Uint8Array.from({ length: furPositions.length / 3 }, (_, i) =>
+  Number(furPositions[3 * i + 1] < 0.081),
 );
-const [remap, bodyCount] = MeshoptSimplifier.compactMesh(reduced);
-const count = bodyCount + arms.position.length / 3;
-const nearIndices = Uint16Array.from([...reduced, ...arms.indices.map((i) => bodyCount + i)]);
-if (count > 65535 || nearIndices.length > 19600 * 3) throw Error("Classic visitor exceeds the near geometry budget");
+const [furIndices] = MeshoptSimplifier.simplifyWithAttributes(
+  Uint32Array.from(fur.indices),
+  furPositions,
+  3,
+  Float32Array.from(fur.uv),
+  2,
+  [1, 1],
+  pawLocks,
+  5600 * 3,
+  0.009,
+);
+const [furMap, furCount] = MeshoptSimplifier.compactMesh(furIndices);
+for (const [key, size] of [
+  ["position", 3],
+  ["normal", 3],
+  ["joints", 4],
+  ["weights", 4],
+  ["uv", 2],
+]) {
+  const packed = new Array(furCount * size);
+  for (let i = 0; i < furMap.length; i++)
+    if (furMap[i] !== 0xffffffff) {
+      for (let k = 0; k < size; k++) packed[furMap[i] * size + k] = fur[key][i * size + k];
+    }
+  fur[key] = packed;
+}
+fur.indices = furIndices;
+const parts = [fur, arms, scarf];
+const headBudget = 18000 - parts.reduce((faces, part) => faces + part.indices.length / 3, 0);
+parts.push(buildClassicHead(scan, jointNames, MeshoptSimplifier, headBudget));
+let count = 0;
+const assembled = [];
+for (const part of parts) {
+  for (const i of part.indices) assembled.push(count + i);
+  count += part.position.length / 3;
+}
+const nearIndices = Uint16Array.from(assembled);
+if (count > 65535 || nearIndices.length > 18000 * 3)
+  throw Error("Classic visitor exceeds the near geometry budget");
 const changed = new Map();
-function compact(data, stride, forepaws) {
-  const packed = new data.constructor(count * stride);
-  for (let i = 0; i < remap.length; i++) {
-    if (remap[i] !== 0xffffffff) packed.set(data.subarray(i * stride, (i + 1) * stride), remap[i] * stride);
+function assemble(attribute, stride, Type) {
+  const packed = new Type(count * stride);
+  let offset = 0;
+  for (const part of parts) {
+    packed.set(part[attribute], offset);
+    offset += part[attribute].length;
   }
-  packed.set(forepaws, bodyCount * stride);
   return packed;
 }
 function setAttribute(name, packed, stride) {
@@ -152,11 +96,11 @@ function setAttribute(name, packed, stride) {
   }
   changed.set(accessor.bufferView, Buffer.from(packed.buffer));
 }
-setAttribute("POSITION", compact(position, 3, arms.position), 3);
-setAttribute("NORMAL", compact(normal, 3, arms.normal), 3);
-setAttribute("TEXCOORD_0", compact(uv, 2, arms.uv), 2);
-setAttribute("WEIGHTS_0", compact(weights, 4, arms.weights), 4);
-setAttribute("JOINTS_0", compact(joints, 4, arms.joints), 4);
+setAttribute("POSITION", assemble("position", 3, Float32Array), 3);
+setAttribute("NORMAL", assemble("normal", 3, Float32Array), 3);
+setAttribute("TEXCOORD_0", assemble("uv", 2, Float32Array), 2);
+setAttribute("WEIGHTS_0", assemble("weights", 4, Float32Array), 4);
+setAttribute("JOINTS_0", assemble("joints", 4, Uint8Array), 4);
 const indices = json.accessors[primitive.indices];
 indices.count = nearIndices.length;
 changed.set(indices.bufferView, Buffer.from(nearIndices.buffer));
@@ -171,19 +115,68 @@ const inverseBinds = Float32Array.from({ length: bind.accessor.count * 16 }, (_,
   readComponent(bind, Math.floor(i / 16), i % 16),
 );
 const rest = (name) => new Matrix4().fromArray(inverseBinds, 16 * jointNames.indexOf(name)).invert();
+// Place the head's turning pivot just inside the folded neck, including on head turns.
+const headRest = rest("head"),
+  headNode = json.nodes[id("head")];
+const headLift = neckY + 0.012 - new Vector3().setFromMatrixPosition(headRest).y;
+headNode.translation[1] += headLift;
+new Matrix4()
+  .makeTranslation(0, headLift, 0)
+  .multiply(headRest)
+  .invert()
+  .toArray(inverseBinds, 16 * jointNames.indexOf("head"));
+const shift = new Matrix4().makeTranslation(0, 0, -hindPawSetback);
+for (const side of [".L", ".R"]) {
+  const shoulder = new Vector3().setFromMatrixPosition(rest("arm" + side));
+  for (const segment of ["forearm", "hand"]) {
+    const name = segment + side,
+      matrix = rest(name);
+    const shortened = new Vector3()
+      .setFromMatrixPosition(matrix)
+      .sub(shoulder)
+      .multiplyScalar(armLengthScale)
+      .add(shoulder);
+    matrix
+      .setPosition(shortened)
+      .invert()
+      .toArray(inverseBinds, 16 * jointNames.indexOf(name));
+    json.nodes[id(name)].translation = json.nodes[id(name)].translation.map((x) => x * armLengthScale);
+  }
+  json.nodes[id("leg" + side)].translation[2] -= hindPawSetback;
+  for (const segment of ["leg", "shin", "foot"]) {
+    const name = segment + side;
+    shift
+      .clone()
+      .multiply(rest(name))
+      .invert()
+      .toArray(inverseBinds, 16 * jointNames.indexOf(name));
+  }
+}
+// Fit the two distal pivots to the shorter upturned brush without changing the timing of its sway.
+const brushLengthScale = 0.76;
 const anchor = new Vector3().setFromMatrixPosition(rest("tail.01"));
 const axis = new Vector3().setFromMatrixPosition(rest("tail.03")).sub(anchor).normalize();
-const turn = new Quaternion().setFromUnitVectors(axis, new Vector3(0.26, 0.21, -0.94).normalize());
+const turn = new Quaternion().setFromUnitVectors(axis, new Vector3(0.19, 0.045, -0.98).normalize());
 const frame = new Matrix4().makeRotationFromQuaternion(turn);
-frame.setPosition(new Vector3(0.015, 0.75, -0.56).sub(anchor.clone().applyQuaternion(turn)));
+frame.setPosition(new Vector3(0.012, 0.72, -0.56).sub(anchor.clone().applyQuaternion(turn)));
 const hipsRest = rest("hips");
 const pivot = hipsRest.clone().invert().multiply(frame).multiply(hipsRest);
 hips.children[hips.children.indexOf(tail)] = json.nodes.length;
 json.nodes.push({ name: "ClassicBrushPivot", children: [tail], matrix: pivot.toArray() });
 for (const name of ["tail.01", "tail.02", "tail.03"]) {
+  const joint = rest(name);
+  if (name !== "tail.01") {
+    const at = new Vector3()
+      .setFromMatrixPosition(joint)
+      .sub(anchor)
+      .multiplyScalar(brushLengthScale)
+      .add(anchor);
+    joint.setPosition(at);
+    json.nodes[id(name)].translation = json.nodes[id(name)].translation.map((v) => v * brushLengthScale);
+  }
   frame
     .clone()
-    .multiply(rest(name))
+    .multiply(joint)
     .invert()
     .toArray(inverseBinds, 16 * jointNames.indexOf(name));
 }
@@ -191,18 +184,27 @@ changed.set(bind.accessor.bufferView, Buffer.from(inverseBinds.buffer));
 
 const material = json.materials[0],
   image = json.images[json.textures[material.pbrMetallicRoughness.baseColorTexture.index].source];
-const oldNormal = json.images[json.textures[material.normalTexture.index].source];
-changed.set(oldNormal.bufferView, Buffer.alloc(4));
-changed.set(image.bufferView, imageBytes);
-delete material.normalTexture;
+const sourceNormal = json.images[json.textures[material.normalTexture.index].source];
+const roughnessView = json.bufferViews.length;
+json.bufferViews.push({ buffer: 0, byteLength: roughnessMap.length });
+changed.set(image.bufferView, colorMap);
+changed.set(sourceNormal.bufferView, normalMap);
+changed.set(roughnessView, roughnessMap);
 delete material.doubleSided;
-material.name = "Rust fur and vermilion kerchief";
-material.pbrMetallicRoughness = { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.88 };
-json.images = [{ ...image, name: "Classic red panda coat", mimeType: "image/jpeg" }];
-json.textures = [{ sampler: 0, source: 0 }];
+material.name = "Ginger and cocoa plush";
+material.normalTexture = { index: 1, scale: 0.35 };
+material.pbrMetallicRoughness = {
+  baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1, metallicRoughnessTexture: { index: 2 },
+};
+json.images = [
+  { ...image, name: "Coat markings and facial features", mimeType: "image/jpeg" },
+  { ...sourceNormal, name: "Brushed coat nap", mimeType: "image/jpeg" },
+  { bufferView: roughnessView, name: "Fur, cornea, nose and kerchief roughness", mimeType: "image/png" },
+];
+json.textures = json.images.map((_, source) => ({ sampler: 0, source }));
 mesh.name = "Classic red panda";
 json.nodes.find((n) => n.mesh === 0).name = "ClassicVisitorBody";
-json.asset.extras = { visitorSource: manifest.player.sources.base, motionSource: "repa-quality" };
+json.asset.extras = { visitorSource: "classic-plush", headSource: manifest.player.sources.base, motionSource: "repa-quality" };
 
 let size = 0;
 const chunks = [];
@@ -217,6 +219,63 @@ for (const [i, view] of json.bufferViews.entries()) {
 }
 json.buffers[0].byteLength = size;
 const model = parseGlb(encodeGlb({ json, bin: Buffer.concat(chunks) }));
+// Standing support is under the pelvis. On the bench, slide the sockets
+// forward with the haunches so both pads reach the existing footstool.
+const shortenedTracks = new Set();
+const headTracks = new Set();
+for (const clip of model.json.animations) {
+  for (const channel of clip.channels) {
+    const target = channel.target;
+    if (target.path !== "translation") continue;
+    const name = model.json.nodes[target.node].name;
+    const sampler = clip.samplers[channel.sampler];
+    const times = accessorInfo(model, sampler.input),
+      values = accessorInfo(model, sampler.output);
+    if (name === "head") {
+      if (headTracks.has(sampler.output)) continue;
+      headTracks.add(sampler.output);
+      for (let i = 0; i < values.accessor.count; i++)
+        model.bin.writeFloatLE(readComponent(values, i, 1) + headLift, values.offset + i * values.stride + 4);
+      for (const bound of ["min", "max"]) if (values.accessor[bound]) values.accessor[bound][1] += headLift;
+      continue;
+    }
+    const lengthScale = /^(forearm|hand)\.[LR]$/.test(name)
+      ? armLengthScale
+      : /^tail\.0[23]$/.test(name)
+        ? brushLengthScale
+        : 1;
+    if (lengthScale !== 1) {
+      if (shortenedTracks.has(sampler.output)) continue;
+      shortenedTracks.add(sampler.output);
+      for (let i = 0; i < values.accessor.count; i++)
+        for (let k = 0; k < 3; k++)
+          model.bin.writeFloatLE(
+            readComponent(values, i, k) * lengthScale,
+            values.offset + i * values.stride + 4 * k,
+          );
+      for (const bound of ["min", "max"])
+        if (values.accessor[bound]) values.accessor[bound] = values.accessor[bound].map((v) => v * lengthScale);
+      continue;
+    }
+    if (clip.name === "RepaSit" || !/^leg\.[LR]$/.test(name)) continue;
+    const last = times.accessor.count - 1,
+      start = readComponent(times, 0, 0);
+    const duration = readComponent(times, last, 0) - start;
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let i = 0; i <= last; i++) {
+      const t = (readComponent(times, i, 0) - start) / duration;
+      const ease = t * t * (3 - 2 * t);
+      const standing = clip.name === "RepaSitDown" ? 1 - ease : clip.name === "RepaStandUp" ? ease : 1;
+      const z = readComponent(values, i, 2) - hindPawSetback * standing;
+      model.bin.writeFloatLE(z, values.offset + i * values.stride + 8);
+      lo = Math.min(lo, z);
+      hi = Math.max(hi, z);
+    }
+    if (values.accessor.min) values.accessor.min[2] = lo;
+    if (values.accessor.max) values.accessor.max[2] = hi;
+  }
+}
 for (const [view, track] of bakeVisitorGaits(model)) {
   const target = model.json.bufferViews[view];
   if (track.length !== target.byteLength) throw Error("Gait sample count changed");

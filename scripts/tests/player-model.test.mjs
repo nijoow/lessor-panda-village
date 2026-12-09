@@ -126,8 +126,20 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
       assert.ok(copy, `${clip.name}: missing ${track.name}`);
       assert.deepEqual(copy.times, track.times);
       const visitorStride = /^Repa(Walk|Run)$/.test(clip.name) &&
-        /^(?:hips\.position|(?:(?:leg|shin|foot|arm|forearm)[LR]|tail0[123])\.quaternion)$/.test(track.name);
-      if (visitorStride) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
+        /^(?:hips\.(?:position|quaternion)|(?:(?:leg|shin|foot|arm|forearm)[LR]|tail0[123])\.quaternion)$/.test(track.name);
+      const visitorRestingArm = /^Repa(Idle|SitDown|StandUp)$/.test(clip.name) &&
+        /^(arm|forearm)[LR]\.quaternion$/.test(track.name);
+      const visitorBrush = /^Repa(Idle|Jump)$/.test(clip.name) && /^tail0[123]\.quaternion$/.test(track.name);
+      const visitorStance = clip.name !== "RepaSit" && /^leg[LR]\.position$/.test(track.name);
+      if (track.name === "head.position") {
+        const lift = visitor.scene.getObjectByName("head").position.y - source.scene.getObjectByName("head").position.y;
+        for (let i=0; i<copy.values.length; i++)
+          assert.ok(Math.abs(copy.values[i] - track.values[i] - (i%3 === 1 ? lift : 0)) < 1e-6);
+      } else if (/^tail0[23]\.position$/.test(track.name)) {
+        for (let i=0; i<copy.values.length;i++) assert.ok(Math.abs(copy.values[i]-0.76*track.values[i]) < 1e-6);
+      } else if (/^(forearm|hand)[LR]\.position$/.test(track.name)) {
+        for (let i=0; i<copy.values.length; i++) assert.ok(Math.abs(copy.values[i]-0.78*track.values[i])<1e-6);
+      } else if (visitorStride || visitorRestingArm || visitorBrush || visitorStance) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
       else assert.deepEqual(copy.values, track.values);
     }
   }
@@ -137,6 +149,7 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
     assert.ok(Math.abs(low) < 0.001 && high > 0.035, "both feet take a step");
   const strap = measureChestStrap(visitor.scene, clips.get(ACTIVE_PLAYER_MODEL.clips[PLAYER_ANIM.WALK]), 12);
   assert.equal(strap.visible, strap.samples, "all sampled chest strap points stay in front of the walking body");
+  assert.ok(strap.frontSurfaceGap[1] < 0.043, "the webbing should follow the smaller chest");
   const seated = measureBench(visitor.scene, clips.get(ACTIVE_PLAYER_MODEL.clips[PLAYER_ANIM.SIT]), "visitor", 21);
   for (const foot of [seated.leftFootGapRange, seated.rightFootGapRange])
     assert.ok(foot.every(y => Math.abs(y) < 0.005), "both feet rest on the footstool");
