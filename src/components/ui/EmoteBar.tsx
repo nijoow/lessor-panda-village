@@ -8,7 +8,7 @@ import { useInteractionStore } from "@/stores/interactionStore";
 export const EmoteBar = () => {
   const requestEmote = useInteractionStore((state) => state.requestEmote);
   return (
-    <div className="hud-surface emote-dock">
+    <div className="hud-surface hud-quiet emote-dock">
       {EMOTES.map((emote, index) => (
         <motion.button
           key={emote.anim}

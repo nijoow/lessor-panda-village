@@ -1,6 +1,15 @@
 import type { SouvenirId } from "@/domain/souvenirs";
 
 const illustrations = {
+  foldingSketch: <g transform="rotate(-7 24 24)">
+    <path d="M5 5h34l4 5v33H5Z" fill="#fff1cd" stroke="#a58b67"/>
+    <path d="m39 5-1 7 5-2" stroke="#bca783"/>
+    <g stroke="#5f7778">
+      <path d="M10 12h13v8H10z M10 20l13-8" strokeDasharray="2 1"/>
+      <path d="m23 14 9-3 3 9-6-3m6 3 2-6" />
+      <path d="m11 32 6-10 7 10m-15-2 10 10 16-12-12 4Z" fill="#d1dad1"/>
+    </g>
+  </g>,
   sticker: <g transform="rotate(-11 24 24)">
     <path d="M7 22c-3-7 2-13 8-13 3-6 11-7 15-2 5-2 11 2 11 8 5 6 1 13-3 16l-9 10-9 1C9 42 4 34 7 27Z" fill="#fff7df" stroke="#98674b"/>
     <path d="m29 41 1-9 8-1" fill="#eed4a5" stroke="#a47b54"/>
@@ -35,6 +44,14 @@ const illustrations = {
     <path d="M12 34 39 8m-20 18 1-6m7-1 1-5m-9 16 8-3" fill="none" stroke="#c3ce9a"/>
     <path d="m14 32 7 2 7-5-6 10-5-3-3 1Z" fill="#b7bf81" stroke="#6e8155"/>
     <path d="m6 42 8-9" fill="none" stroke="#706b4a" strokeWidth="2"/>
+  </g>,
+  petalSail: <g transform="rotate(-8 24 24)">
+    <path d="M21 35c-5-6-8-17-7-25 3 1 6 1 8-2 3 2 4 5 5 8 2 8 1 15-6 19Z" fill="#eaa7aa" stroke="#a16e6d"/>
+    <path d="M21 34c2-10 7-18 14-23l1 4 4-1c0 8-6 15-19 20Z" fill="#f6cbca" stroke="#ac7b77"/>
+    <path d="M21 33c-1-10-3-15-5-20m7 19c4-6 7-10 12-14" stroke="#c48283"/>
+    <path d="m21 36 6-24" stroke="#866645" strokeWidth="2"/>
+    <path d="M6 32q8 3 15 4 13-1 21-6l-9 9q-11 7-22-1Z" fill="#90a777" stroke="#596f51"/>
+    <path d="m10 34 11 4 16-5m-15 5 1 3" stroke="#d2d5a5"/>
   </g>,
 } satisfies Record<SouvenirId, React.ReactNode>;
 

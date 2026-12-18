@@ -14,13 +14,17 @@ import {
 import { EffectComposer, Bloom, SMAA } from "@react-three/postprocessing";
 import { ReactNode, useMemo, useRef, Suspense, useLayoutEffect, useState } from "react";
 import * as THREE from "three";
+import { PhotoCamera } from "./world/PhotoCamera";
 import { ValleyHorizon } from "./world/ValleyHorizon";
 import { frameLerp } from "@/utils/math";
 import { worldFrameState } from "@/runtime/worldFrameState";
 import { useWorldShadowSignals } from "@/hooks/useWorldShadowSignals";
+import type { PlaceId } from "@/constants/world/places";
+import { WORKSHOP_ROOM } from "@/constants/world/workshop";
 import { ARRIVAL_VIEWS } from "@/constants/world/riverWalk";
 import { WORLD_FOG, GRAPHICS_PRESETS } from "@/constants/rendering";
 
+import { OrbitControls as OrbitImpl } from "three-stdlib";
 import { useGraphicsStore } from "@/stores/graphicsStore";
 import { useGraphicsMonitor } from "@/hooks/useGraphicsMonitor";
 
@@ -257,6 +261,7 @@ export const StylizedEnvironment = ({ isNight }: { isNight: boolean }) => (
 // 메인 Scene 컴포넌트
 // ──────────────────────────────────────────────────
 interface SceneProps {
+  place?: PlaceId;
   children: ReactNode;
   isNight: boolean;
   contextLost: boolean;
@@ -345,7 +350,29 @@ function ArrivalCamera() {
   return <PerspectiveCamera makeDefault position={view.position} fov={view.fov} />;
 }
 
-export const Scene = ({ children, isNight, contextLost, onContextLostChange, onCanvasReady }: SceneProps) => {
+function WorkshopCamera() {
+  const controls = useThree(s => s.controls);
+  const camera = useThree(s => s.camera);
+  const aspect = useThree(s => s.size.width / s.size.height);
+  useLayoutEffect(() => {
+    if (!(controls instanceof OrbitImpl) || !(camera instanceof THREE.PerspectiveCamera)) return;
+    const savedOffset = camera.position.clone().sub(controls.target);
+    const nearEdge = WORKSHOP_ROOM.depth / 2;
+    // The portrait view fits the floor and its projecting wooden trim.
+    const halfWidth = WORKSHOP_ROOM.width / 2 + (aspect < 1 ? 0.12 : 0.6);
+    const distance = Math.max(13, nearEdge + halfWidth / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect));
+    controls.target.set(0, 0.75, 0);
+    camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(0, 0.66, 0.75).normalize(), distance);
+    controls.update();
+    return () => {
+      camera.position.copy(controls.target).add(savedOffset);
+      controls.update();
+    };
+  }, [aspect, camera, controls]);
+  return null;
+}
+
+export const Scene = ({ children, place = "village", isNight, contextLost, onContextLostChange, onCanvasReady }: SceneProps) => {
   const quality = useGraphicsStore((state) => state.quality);
   const dpr = useGraphicsStore((state) => state.dpr);
   const preset = GRAPHICS_PRESETS[quality];
@@ -369,25 +396,30 @@ export const Scene = ({ children, isNight, contextLost, onContextLostChange, onC
       <OrbitControls
         makeDefault
         enablePan={false}
+        enableRotate={place !== "workshop"}
         minDistance={6}
         maxDistance={40}
         minPolarAngle={Math.PI / 6}
         maxPolarAngle={Math.PI * 0.445}
       />
 
-      <DayNightCycle isNight={isNight} />
-      <Suspense fallback={null}><ValleyHorizon /></Suspense>
-      {/* count를 바꾸면 geometry가 재생성되므로 visible 토글로 처리 */}
-      <group visible={isNight}>
-        <Stars
-          radius={370}
-          depth={48}
-          count={preset.stars}
-          factor={9}
-          fade
-          speed={0.5}
-        />
-      </group>
+      {place === "workshop" && <WorkshopCamera />}
+      {place === "village" && <>
+        <PhotoCamera />
+        <DayNightCycle isNight={isNight} />
+        <Suspense fallback={null}><ValleyHorizon /></Suspense>
+        {/* count를 바꾸면 geometry가 재생성되므로 visible 토글로 처리 */}
+        <group visible={isNight}>
+          <Stars
+            radius={370}
+            depth={48}
+            count={preset.stars}
+            factor={9}
+            fade
+            speed={0.5}
+          />
+        </group>
+      </>}
 
       <Suspense fallback={null}>{children}</Suspense>
 

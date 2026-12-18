@@ -13,9 +13,9 @@ export function VillageUIReview() {
   const [entered, setEntered] = useState(false);
   const [nickname, setNickname] = useState("");
   return (
-    <main className="relative h-dvh w-full bg-[#c5d5bd]">
+    <main data-place="village" className="relative h-dvh w-full bg-[#c5d5bd]">
       {!entered ? <NicknameOverlay initialNickname={nickname} onJoin={async name => { setNickname(name); setEntered(true); }} /> : <>
-        <VillageHeader isNight={false} />
+        <VillageHeader isNight={false} place="village" />
         <div className="village-tools">
           <InventoryHUD />
           <WorldHUD onlineCount={0} connectionStatus="idle" offline><GraphicsSettings /></WorldHUD>

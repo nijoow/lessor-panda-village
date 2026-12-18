@@ -39,7 +39,7 @@ export const InventoryHUD = () => {
   return <div className="inventory-dock" ref={dock} onKeyDown={e => {
     if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); }
   }}>
-    <button type="button" className="inventory-count hud-surface" ref={trigger} aria-label="산책 가방"
+    <button type="button" className="inventory-count utility-segment" ref={trigger} aria-label="산책 가방"
       aria-expanded={open} aria-controls="village-bag" onClick={() => setOpen(!open)}>
       <VillageGlyph name="bag" /><span className="bag-label">가방</span>
     </button>
@@ -55,8 +55,14 @@ export const InventoryHUD = () => {
         return <li key={id} className={found ? undefined : "missing-keepsake"}>
           <div className="keepsake-mark"><SouvenirIllustration id={id} /></div>
           <div>
-            <strong>{item.name}</strong>
-            <small>{found ? item.description : <><span className="sr-only">미발견. </span>{item.hint}</>}</small>
+            {found && id === "foldingSketch" ? <details className="folding-sketch">
+              <summary>{item.name} 펼쳐 보기</summary>
+              <SouvenirIllustration id={id} />
+              <p>{item.description}</p>
+            </details> : <>
+              <strong>{item.name}</strong>
+              <small>{found ? item.description : <><span className="sr-only">미발견. </span>{item.hint}</>}</small>
+            </>}
           </div>
         </li>;
       })}</ul>

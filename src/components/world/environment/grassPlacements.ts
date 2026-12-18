@@ -1,3 +1,4 @@
+import { windHillHeight } from "@/constants/world/windPass";
 import { GRASS_PATCHES, STONE_PATHS, WORLD_BOUNDS } from "@/constants/world";
 import { BANK_EDGES, openForGrass, trailEdgeDistance } from "@/constants/world/groundCover";
 import { staticInstance, type StaticInstanceRecord } from "./instanceData";
@@ -20,7 +21,7 @@ function groundCoverRecords() {
     const edge = Math.max(0, Math.min(1, trailEdgeDistance(x, z) / 1.8));
     const size = 0.60 + noise(seed + 7.3) * 0.61;
     records[kind].push(staticInstance({
-      position: [x, kind === "litter" ? 0.014 : 0, z], rotation: [0, direction, 0],
+      position: [x, windHillHeight(x, z) + (kind === "litter" ? 0.014 : 0), z], rotation: [0, direction, 0],
       scale: [size * (0.8 + noise(seed + 2) * 0.35), size * (0.46 + 0.54 * edge), size],
       color: tints[Math.floor(noise(seed + 4) * tints.length)],
     }));

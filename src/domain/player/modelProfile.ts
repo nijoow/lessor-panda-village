@@ -5,6 +5,7 @@ import { PLAYER_ANIM, type PlayerAnimType } from '@/constants/playerAnimations';
 
 export interface PlayerModelProfile {
   id: 'current' | 'classic-visitor' | 'atelier-resident';
+  residentWalkPhase?: number;
   timescales?: Partial<Record<PlayerAnimType, number>>;
   renderer: 'legacy' | 'scene';
   urls: string[];
@@ -86,8 +87,13 @@ export function atelierResidentProfile(
     ...AUTHORED_PLAYER_MOTION,
     id: "atelier-resident",
     urls: [url],
-    clips: Object.fromEntries(Object.entries(AUTHORED_PLAYER_MOTION.clips)
-      .map(([action, clip]) => [action, name + clip.slice(4)])),
+    residentWalkPhase: name === "Repa" ? 0.25 : 0,
+    clips: {
+      ...Object.fromEntries(Object.entries(AUTHORED_PLAYER_MOTION.clips)
+        .map(([action, clip]) => [action, name + clip.slice(4)])),
+      stretch: name + "Stretch",
+      lookAround: name + "LookAround",
+    },
     airborneClip: name + "Jump",
     transitions: { sit: name + "SitDown", stand: name + "StandUp" },
     stepLengths,

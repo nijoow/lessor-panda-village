@@ -7,7 +7,17 @@ export const PLAYER_ANIM = {
   DANCE: "dance",
 } as const;
 
-export type PlayerAnimType = (typeof PLAYER_ANIM)[keyof typeof PLAYER_ANIM];
+export const RESIDENT_GESTURES = {
+  stretch: { label: "기지개", seconds: 2.6 },
+  lookAround: { label: "두리번거리기", seconds: 2.8 },
+} as const;
+export type ResidentGesture = keyof typeof RESIDENT_GESTURES;
+export const isResidentGesture = (value: unknown): value is ResidentGesture =>
+  typeof value === "string" && Object.hasOwn(RESIDENT_GESTURES, value);
+
+// Visitor movement packets still accept only PLAYER_ANIM. Residents have two
+// additional native performances which can play while standing on their route.
+export type PlayerAnimType = (typeof PLAYER_ANIM)[keyof typeof PLAYER_ANIM] | ResidentGesture;
 
 /**
  * 클립 재생 속도 배율.

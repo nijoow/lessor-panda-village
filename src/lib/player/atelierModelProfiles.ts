@@ -18,3 +18,13 @@ export const ATELIER_RESIDENT_MODELS = {
   repa: atelier("Repa", "2ae5149c2b38", "e10ef59f1b50"),
   remi: atelier("Remi", "6ce9a45a819c", "488b6b1b5c32"),
 };
+
+export type ResidentTier = "hero" | "compact";
+
+// Keep one tier on mobile. Leave a gap between thresholds so small camera
+// movements near the boundary don't repeatedly remount a skinned character.
+export function residentTier(current: ResidentTier, distanceSquared: number): ResidentTier {
+  if (distanceSquared > 38 * 38) return "compact";
+  if (distanceSquared < 30 * 30) return "hero";
+  return current;
+}

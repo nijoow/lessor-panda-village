@@ -122,7 +122,7 @@ export const WILDS: ZoneLayout = {
   ],
 
   rocks: [
-    { x: -55, z: 20, scale: [2.6, 1.7, 2.3], rotation: 0.8, radius: 1.4 },
+    { x: -55, z: 23.7, scale: [2.6, 1.7, 2.3], rotation: 0.8, radius: 1.4 },
     { x: 55, z: 24, scale: [2.2, 1.5, 2.0], rotation: 2.0, radius: 1.2 },
     { x: 10, z: 58, scale: [2.8, 1.8, 2.4], rotation: 1.3, radius: 1.5 },
     { x: -30, z: 58, scale: [1.9, 1.3, 1.8], rotation: 0.2, radius: 1.0 },

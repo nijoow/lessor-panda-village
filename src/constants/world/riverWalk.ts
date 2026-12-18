@@ -28,11 +28,12 @@ export const WILLOW_BEND: ZoneLayout = {
   ],
   dirtPatches: [{ x: -54, z: 28, radius: 2.4 }, { ...LEAF_CLEARING, radius: 3 }],
   bamboo: [...bambooClump(-65, 30.5, 9, 23), ...bambooClump(-68.8, 36, 7, 26),
-    ...bambooClump(-58, 37, 6, 32), ...bambooClump(-60, 27, 8, 34)],
+    ...bambooClump(-58, 37, 6, 32), ...bambooClump(-60, 27, 8, 34),
+    ...bambooClump(-67, 18, 5, 47), ...bambooClump(-57, 11.5, 4, 48)],
   // 책갈피 자리의 회전 시야를 비우고 큰 수관은 진입로와 바깥 숲 가장자리에 둔다.
   trees: [
     { x: -54, z: 23, radius: 0.8, scale: 1.25, variant: "round" },
-    { x: -51.5, z: 20.5, radius: 0.85, scale: 1.3, variant: "round" },
+    { x: -51.5, z: 14, radius: 0.85, scale: 1.3, variant: "round" },
     { x: -80.7, z: 48.3, radius: 0.75, scale: 1.15 },
   ],
   signs: [{ x: -49, z: 26.2, radius: 0.35, rotation: 0.8, label: "대잎 쉼터" }],

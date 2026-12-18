@@ -9,6 +9,7 @@ import { PLAYER_MOTION } from "@/domain/player";
 export interface PlayerWorld {
   benches: readonly BenchPlacement[];
   bamboo: readonly BambooPlacement[];
+  chime?: { x: number; z: number; range: number };
   boards: readonly NoticeBoardPlacement[];
   isHarvested: (index: number) => boolean;
 }
@@ -34,6 +35,7 @@ export function nearbyObjects(world: PlayerWorld, x: number, z: number) {
     return index;
   };
   return {
+    chime: !!world.chime && (x - world.chime.x) ** 2 + (z - world.chime.z) ** 2 < world.chime.range ** 2,
     bench: nearest(world.benches, BENCH_SPEC.interactionRange),
     board: nearest(world.boards, Infinity),
     bamboo: nearest(

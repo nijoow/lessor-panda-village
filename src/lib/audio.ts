@@ -1,3 +1,6 @@
+import { WIND_SUMMIT } from "@/constants/world/windPass";
+import { worldFrameState } from "@/runtime/worldFrameState";
+
 /**
  * 마을 사운드 시스템 — 외부 에셋 없이 WebAudio로 전부 합성.
  *
@@ -9,6 +12,8 @@
  * 안에서 호출해야 한다. 모든 노드는 master 게인 하나에 묶여
  * 음소거 토글이 전체에 적용된다.
  */
+
+import { chimeChord, type Leaf } from "@/domain/windChime";
 
 const MUTE_KEY = "panda-village-muted";
 
@@ -221,7 +226,13 @@ class VillageAudio {
 
     // 낮 새소리: 불규칙한 지저귐 묶음
     this.birdTimer = setInterval(() => {
-      if (!this.ctx || !this.dayGain || this.dayGain.gain.value < 0.05) return;
+      if (!this.ctx || this.currentMute || this.ctx.state !== "running") return;
+      const { x, z } = worldFrameState.player;
+      const proximity = 1 - Math.hypot(x - WIND_SUMMIT.x, z - WIND_SUMMIT.z) / 23;
+      if (proximity > 0.1 && Math.random() < 0.65) {
+        this.bell(Math.random() < 0.5 ? 659 : 880, 0, 0.34 * proximity);
+      }
+      if (!this.dayGain || this.dayGain.gain.value < 0.05) return;
       if (Math.random() < 0.55) {
         const t = this.ctx.currentTime + Math.random() * 0.3;
         const n = 2 + Math.floor(Math.random() * 3);
@@ -291,18 +302,25 @@ class VillageAudio {
     this.blip(520, 880, 0.1, 0.1);
   }
 
-  private bell(freq: number, delay: number) {
+  ringWindChime(leaves: readonly Leaf[]) {
+    if (this.currentMute || !this.ctx) return;
+    void this.ctx.resume().catch(() => {});
+    for (const tone of chimeChord(leaves))
+      this.bell(tone.pitch, tone.delay, 1, tone.overtone);
+  }
+
+  private bell(freq: number, delay: number, volume = 1, overtone = 2.76) {
     if (!this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime + delay;
     for (const [mult, amp] of [
       [1, 0.09],
-      [2.76, 0.03],
+      [overtone, 0.03],
     ] as const) {
       const osc = this.ctx.createOscillator();
       osc.type = "sine";
       osc.frequency.value = freq * mult;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(amp, t);
+      g.gain.setValueAtTime(amp * volume, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
       osc.connect(g).connect(this.sfxGain);
       osc.start(t);

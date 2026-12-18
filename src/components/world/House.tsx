@@ -1,5 +1,6 @@
 "use client";
 
+import { PORCH_LAMP } from "@/constants/world/workshop";
 import assets from "@/constants/assets.json";
 import type { HousePlacement } from "@/constants/world/types";
 import { clayRoof } from "./environment/clayRoof";
@@ -34,6 +35,11 @@ export const House = ({
   return (
     <group position={position} rotation={rotation} scale={scale} dispose={null}>
       <primitive object={model} />
+      {roof === "terracotta" && <group position={PORCH_LAMP}>
+        <mesh><cylinderGeometry args={[0.057, 0.065, 0.13, 8]} />
+          <meshStandardMaterial color="#ffdd94" emissive="#ffc673" emissiveIntensity={2.2} /></mesh>
+        <mesh position-y={0.085}><coneGeometry args={[0.09, 0.075, 8]} /><meshStandardMaterial color="#684735" /></mesh>
+      </group>}
     </group>
   );
 };

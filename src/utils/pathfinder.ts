@@ -19,7 +19,7 @@ const COARSE_GRID = 1;
 const LONG_WALK_DISTANCE = 18;
 const LONG_WALK_GOAL_WEIGHT = 1.8;
 const CORNER_CLEARANCE = 0.12;
-const COARSE_ITERATIONS = 1200;
+const COARSE_ITERATIONS = 1600;
 const SEGMENT_SAMPLE_DISTANCE = 0.08;
 // 확장된 월드(±80)에서 장거리 우회 경로도 찾을 수 있는 상한
 const MAX_ITERATIONS = 6000;

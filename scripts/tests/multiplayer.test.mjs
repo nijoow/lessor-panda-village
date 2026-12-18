@@ -229,3 +229,53 @@ test("malformed poses are sanitized and invalid IDs/empty chats are rejected", (
   assert.equal(decodeMove("arbitrary", {}, 5), null);
   assert.equal(decodeChat(B, { message: "  " }, 5), null);
 });
+
+test("legacy peers default to the village and a doorway immediately changes visibility in both directions", async () => {
+  const h = harness();
+  await h.connect();
+  const peer = h.peer();
+  const move = payload => peer.emit("broadcast", "move", { payload });
+  const ids = () => Array.from(h.transport.getSnapshot().remotePlayerIds);
+  move({ x: 2, z: 3 });
+  assert.deepEqual(ids(), [B]);
+  move({ placeId: "workshop", x: 99 });
+  assert.deepEqual(ids(), []);
+  assert.equal(h.transport.getPlayerData(B), undefined);
+  const { WORKSHOP_ROOM, WORKSHOP_YARD } = loadSource("src/constants/world/workshop.ts");
+  h.transport.setPlace("workshop", WORKSHOP_ROOM.arrival);
+  assert.deepEqual(ids(), [B]);
+  assert.equal(h.transport.getPlayerData(B).x, WORKSHOP_ROOM.width / 2);
+  const latest = h.channels.get(h.playerTopic(A)).sends.at(-1).payload;
+  assert.equal(latest.placeId, "workshop");
+  assert.equal(latest.z, WORKSHOP_ROOM.arrival.z);
+  move({ placeId: "invalid", x: -1 });
+  assert.equal(h.transport.getPlayerData(B).placeId, "workshop");
+  move({});
+  assert.deepEqual(ids(), []);
+  h.transport.setPlace("village", WORKSHOP_YARD);
+  assert.deepEqual(ids(), [B]);
+  assert.equal(h.transport.getSnapshot().connectionStatus, "connected");
+  h.transport.deactivate();
+});
+
+test("the ferry only reveals peers in the local visitor's current place", async () => {
+  const { MARSH_QUAY, VILLAGE_QUAY } = loadSource("src/constants/world/marsh.ts");
+  const h = harness();
+  await h.connect();
+  const channel = h.peer();
+  const peerAt = placeId => channel.emit("broadcast", "move", { payload: { placeId, ...MARSH_QUAY } });
+  const ids = () => Array.from(h.transport.getSnapshot().remotePlayerIds);
+  peerAt("marsh");
+  assert.deepEqual(ids(), []);
+  h.transport.setPlace("marsh", MARSH_QUAY);
+  assert.deepEqual(ids(), [B]);
+  assert.equal(h.transport.getPlayerData(B).placeId, "marsh");
+  assert.equal(h.channels.get(h.playerTopic(A)).sends.at(-1).payload.placeId, "marsh");
+  peerAt("workshop");
+  assert.deepEqual(ids(), []);
+  peerAt("village");
+  assert.equal(h.transport.getPlayerData(B), undefined);
+  h.transport.setPlace("village", VILLAGE_QUAY);
+  assert.deepEqual(ids(), [B]);
+  h.transport.deactivate();
+});

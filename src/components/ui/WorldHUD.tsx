@@ -13,7 +13,7 @@ interface WorldHUDProps {
   offline?: boolean;
   isReconnecting?: boolean;
   onReconnect?: () => void;
-  onGuideOpenChange?: (open: boolean) => void;
+  onPanelOpenChange?: (open: boolean) => void;
 }
 
 const STATUS_LABELS: Record<MultiplayerConnectionStatus, string> = {
@@ -30,22 +30,30 @@ export const WorldHUD = ({
   offline = false,
   isReconnecting = false,
   onReconnect,
-  onGuideOpenChange,
+  onPanelOpenChange,
 }: WorldHUDProps) => {
   const [panel, setPanel] = useState<"guide" | "settings" | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
-  const guideTrigger = useRef<HTMLButtonElement>(null);
+  const settingsPanelRef = useRef<HTMLElement>(null);
+  const guidePanelRef = useRef<HTMLElement>(null);
   const show = useCallback((next: typeof panel) => {
     setPanel(next);
-    onGuideOpenChange?.(next === "guide");
-  }, [onGuideOpenChange]);
+    onPanelOpenChange?.(next !== null);
+  }, [onPanelOpenChange]);
 
   const dismiss = useCallback(() => {
-    const trigger = panel === "guide" ? guideTrigger : settingsTrigger;
     show(null);
-    trigger.current?.focus({ preventScroll: true });
-  }, [panel, show]);
+    settingsTrigger.current?.focus({ preventScroll: true });
+  }, [show]);
+
+  useEffect(() => {
+    if (panel === "guide") {
+      guidePanelRef.current?.focus({ preventScroll: true });
+    } else if (panel === "settings") {
+      settingsPanelRef.current?.focus({ preventScroll: true });
+    }
+  }, [panel]);
 
   useEffect(() => {
     if (!panel) return;
@@ -68,34 +76,33 @@ export const WorldHUD = ({
   return (
     <div ref={containerRef} className="settings-dock">
       <button
-        ref={guideTrigger}
-        type="button"
-        onClick={() => show(panel === "guide" ? null : "guide")}
-        aria-expanded={panel === "guide"}
-        aria-controls="village-guide"
-        className="hud-surface hud-action settings-trigger guide-trigger"
-      >
-        <VillageGlyph name="guide" />조작법
-      </button>
-      {panel === "guide" && <VillageGuide onClose={dismiss} />}
-      <button
         ref={settingsTrigger}
         type="button"
-        onClick={() => show(panel === "settings" ? null : "settings")}
-        aria-expanded={panel === "settings"}
-        aria-controls="village-settings"
-        className="hud-surface hud-action settings-trigger"
+        onClick={() => show(panel ? null : "settings")}
+        aria-label="설정"
+        aria-expanded={panel !== null}
+        aria-controls={panel === "guide" ? "village-guide" : "village-settings"}
+        className="hud-action settings-trigger utility-segment"
       >
         <span
-          className={`connection-dot h-1.5 w-1.5 rounded-full ${!offline && connectionStatus === "connected" ? "bg-[#b6e7bc]" : "bg-[#ffcc83]"}`}
+          className={`connection-dot h-1.5 w-1.5 rounded-full ${!offline && connectionStatus === "connected" ? "connection-dot--online" : "connection-dot--offline"}`}
         />
         <VillageGlyph name="settings" />
         <span className="sr-only sm:not-sr-only">설정</span>
       </button>
+      {panel === "guide" && (
+        <VillageGuide
+          panelRef={guidePanelRef}
+          onBack={() => show("settings")}
+          onClose={dismiss}
+        />
+      )}
       {panel === "settings" && (
         <section
+          ref={settingsPanelRef}
           id="village-settings"
           aria-label="마을 설정"
+          tabIndex={-1}
           className="hud-surface settings-panel"
         >
           <h2 className="text-xl">마을 설정</h2>
@@ -118,6 +125,20 @@ export const WorldHUD = ({
           {children && (
             <div className="mt-1">{children}</div>
           )}
+          <button
+            type="button"
+            className="hud-row guide-row-trigger"
+            aria-controls="village-guide"
+            onClick={() => show("guide")}
+          >
+            <span className="sound-label">
+              <VillageGlyph name="guide" />
+              조작법 보기
+            </span>
+            <span className="hud-row-chevron" aria-hidden="true">
+              <VillageGlyph name="chevronRight" />
+            </span>
+          </button>
         </section>
       )}
     </div>

@@ -11,6 +11,20 @@ const fenceRange = (min: number, max: number) => {
   return arr;
 };
 
+const villageHouse = {
+  position: [0, 4.5, -7] as [number, number, number],
+  scale: 5,
+  box: { minX: -4.5, maxX: 4.5, minZ: -10.5, maxZ: -3.5 },
+};
+
+// Front eave anchor in panda_house.glb coordinates, transformed with the house.
+export const WIND_CHIME = {
+  x: villageHouse.position[0] + 0.55 * villageHouse.scale,
+  y: villageHouse.position[1] + 0.10 * villageHouse.scale,
+  z: villageHouse.position[2] + 0.625 * villageHouse.scale,
+  range: 2.3,
+};
+
 export const VILLAGE: ZoneLayout = {
   id: "village",
   name: "판다 마을",
@@ -108,13 +122,7 @@ export const VILLAGE: ZoneLayout = {
     { x: -1, y: 4, z: 6, scale: 4.2, rotation: Math.PI / 4, radius: 1.5 },
   ],
 
-  houses: [
-    {
-      position: [0, 4.5, -7],
-      scale: 5,
-      box: { minX: -4.5, maxX: 4.5, minZ: -10.5, maxZ: -3.5 },
-    },
-  ],
+  houses: [villageHouse],
 
   // 마을 방명록 — 집 오른쪽, 스폰 지점(원점)에서 바로 보이는 자리.
   // 판이 +z(스폰 쪽)를 향하도록 rotation 0.

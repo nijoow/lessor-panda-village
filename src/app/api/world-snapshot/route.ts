@@ -25,6 +25,8 @@ const getSnapshot = unstable_cache(
 );
 
 export async function GET() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
   try {
     return NextResponse.json(await getSnapshot(), {
       headers: { "Cache-Control": "public, max-age=30, stale-if-error=86400" },

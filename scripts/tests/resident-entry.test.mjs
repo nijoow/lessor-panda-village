@@ -20,6 +20,7 @@ test("the gate remains usable with a pending resident and requests only the arri
     "@/components/world/Particles": { PetalParticles: empty, FireflyParticles: empty, ButterflyParticles: empty },
     "@/components/world/RemotePlayer": { RemotePlayer: empty },
     "./PetalBoat": { PetalBoat: empty },
+    "./PetalLanding": { PetalLanding: empty },
     "@/runtime/villageClock": { villageNow: () => now },
     "@/stores/souvenirStore": { useSouvenirs: select => select({ owned: ["pebble", "bookmark"] }) },
     "./PandaModel": {

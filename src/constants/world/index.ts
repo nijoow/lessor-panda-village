@@ -17,6 +17,7 @@ import { VILLAGE } from "./village";
 import { SOUTH_FIELD } from "./southField";
 import { BAMBOO_GROVE } from "./bambooGrove";
 import { RIVERSIDE } from "./riverside";
+import { WIND_PASS, windHillHeight } from "./windPass";
 import { WILLOW_BEND } from "./riverWalk";
 import { riverStrips, inWater, bridgeSurfaceHeight } from "./riverbanks";
 import { pondFootprint } from "./pond";
@@ -33,6 +34,7 @@ export const ZONES: ZoneLayout[] = [
   RIVERSIDE,
   WILLOW_BEND,
   WILDS,
+  WIND_PASS,
 ];
 
 /** 현재 좌표가 속한 존 (bounds 있는 존만 대상, 없으면 null) */
@@ -78,7 +80,7 @@ export const BAMBOO = ZONES.flatMap((z) => z.bamboo ?? []);
 export const BRIDGES = ZONES.flatMap((z) => z.bridges ?? []);
 /** Surface beneath a walking or jumping character, in world coordinates. */
 export const walkSurfaceHeight = (x: number, z: number) =>
-  BRIDGES.reduce((height, bridge) => Math.max(height, bridgeSurfaceHeight(bridge, x, z)), 0);
+  BRIDGES.reduce((height, bridge) => Math.max(height, bridgeSurfaceHeight(bridge, x, z)), windHillHeight(x, z));
 export const GRASS_PATCHES = ZONES.flatMap((z) => z.grassPatches ?? []);
 export const DIRT_PATCHES = ZONES.flatMap((z) => z.dirtPatches ?? []);
 export const STONE_PATHS = ZONES.flatMap((z) => z.stonePaths ?? []);

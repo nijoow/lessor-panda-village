@@ -6,9 +6,12 @@ import { useCallback, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 
 import { PLAYER_KEYBOARD_MAP } from "@/constants/playerControls";
+import { PhotoControls } from "@/components/ui/PhotoControls";
+import { usePhotoStore } from "@/stores/photoStore";
 import { NicknameOverlay } from "@/components/ui/NicknameOverlay";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { useVillageEntryProgress } from "@/hooks/useVillageEntryProgress";
+import { useZoneStore } from "@/stores/zoneStore";
 import { VillageHeader } from "@/components/ui/VillageHeader";
 import { useVillageSession } from "@/hooks/useVillageSession";
 import { useGuestbook } from "@/hooks/useGuestbook";
@@ -17,6 +20,9 @@ import { useViewportHeight } from "@/hooks/useViewportHeight";
 import { useVillageInputHints } from "@/hooks/useVillageInputHints";
 import { useGuestbookStore } from "@/stores/guestbookStore";
 import { GUESTBOOK_PLACE_ID } from "@/domain/world";
+import { usePlaceStore } from "@/stores/placeStore";
+import { WindChimePanel } from "@/components/ui/WindChimePanel";
+import { useWindChimeStore } from "@/stores/windChimeStore";
 import { audio } from "@/lib/audio";
 import { WorldErrorBoundary } from "@/components/ui/WorldFallback";
 import { GraphicsSettings } from "@/components/ui/GraphicsSettings";
@@ -86,6 +92,7 @@ export default function Home() {
   const isNight = useDayNightCycle();
 
   useViewportHeight();
+  useEffect(() => { useZoneStore.setState(useZoneStore.getInitialState()); }, []);
 
   return (
     <KeyboardControls map={PLAYER_KEYBOARD_MAP}>
@@ -99,11 +106,15 @@ interface HomeContentProps {
 }
 
 const HomeContent = ({ isNight }: HomeContentProps) => {
+  const place = usePlaceStore(s => s.placeId);
+  const sailing = usePlaceStore(s => s.sailing);
+  const photoView = usePhotoStore(s => s.view);
+  useEffect(() => () => usePhotoStore.getState().select(null), []);
   const [isChatFocused, setIsChatFocused] = useState(false);
   const [isAssetsReady, setIsAssetsReady] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
   const [entryComplete, setEntryComplete] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [hudPanelOpen, setHudPanelOpen] = useState(false);
   const progress = useVillageEntryProgress(canvasReady, isAssetsReady);
   const [sceneUnavailable, setSceneUnavailable] = useState(false);
   const {
@@ -126,14 +137,20 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   useVillageInputHints(worldSession !== null);
 
   const { authenticated, canWriteNotes, canChat } = capabilities;
+  const handleContextLost = useCallback((lost: boolean) => {
+    if (lost) usePhotoStore.getState().select(null);
+    setSceneUnavailable(lost);
+  }, []);
   const handleCanvasReady = useCallback(() => setCanvasReady(true), []);
   const finishEntry = useCallback(() => setEntryComplete(true), []);
   const handleWorldReady = useCallback(() => setIsAssetsReady(true), []);
 
+  const evening = place === "marsh" || isNight;
+
   // 낮밤 전환 시 앰비언스(새소리↔풀벌레) 크로스페이드
   useEffect(() => {
-    audio.setNight(isNight);
-  }, [isNight]);
+    audio.setNight(evening);
+  }, [evening]);
   useEffect(() => () => audio.dispose(), []);
 
   const {
@@ -158,11 +175,12 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   );
 
   const isGuestbookOpen = useGuestbookStore((state) => state.isOpen);
-  const inputLocked =
-    !entryComplete || isChatFocused || isGuestbookOpen || guideOpen || sceneUnavailable;
+  const chimeOpen = useWindChimeStore(s => s.isOpen);
+  const inputLocked = photoView !== null ||
+    !entryComplete || isChatFocused || isGuestbookOpen || hudPanelOpen || chimeOpen || sceneUnavailable;
 
   return (
-    <main className="w-full h-full relative overflow-hidden bg-[#b9c28d]">
+    <main data-place={place} className="w-full h-full relative overflow-hidden bg-[#b9c28d]">
       <AnimatePresence>
         {!entryComplete && !sceneUnavailable && (
           <NicknameOverlay
@@ -174,7 +192,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
               // 사용자 제스처 컨텍스트 안에서 오디오 시작 (자동재생 정책)
               try {
                 audio.init();
-                audio.setNight(isNight);
+                audio.setNight(evening);
               } catch {
                 /* 소리 실패와 입장은 별개다. */
               }
@@ -184,7 +202,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
         )}
       </AnimatePresence>
 
-      {worldSession !== null && (canChat || entryComplete || sceneUnavailable) && (
+      {photoView === null && worldSession !== null && (canChat || entryComplete || sceneUnavailable) && (
         <ChatHUD
           onSendMessage={broadcastChat}
           onFocusChange={setIsChatFocused}
@@ -193,12 +211,16 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
           connectionHint={isEntering || connectionStatus === "connecting" ? "마을에 연결하는 중이야." : "지금은 오프라인이야. 설정에서 연결 상태를 확인해."}
         />
       )}
-      {worldSession !== null && (
+      {photoView === null && worldSession !== null && (
         <div hidden={!entryComplete && !sceneUnavailable}>
-          <InteractionPrompt />
+          <InteractionPrompt inputLocked={inputLocked} />
+          <WindChimePanel authenticated={authenticated} />
           <EmoteBar />
-          <ZoneBanner />
-          <Minimap />
+          {sailing && <div role="status" className="zone-toast"><span className="zone-toast-label">
+            {place === "marsh" ? "습지로 노를 젓는 중…" : "마을로 노를 젓는 중…"}
+          </span></div>}
+          {!sailing && <ZoneBanner />}
+          {place === "village" && <Minimap />}
           <GuestbookPanel
             userId={authenticated ? worldSession.userId : null}
             readOnly={!canWriteNotes}
@@ -218,7 +240,7 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
           <div className="village-tools">
             <InventoryHUD />
             <WorldHUD
-              onGuideOpenChange={setGuideOpen}
+              onPanelOpenChange={setHudPanelOpen}
               onlineCount={
                 connectionStatus === "connected" ? remotePlayerIds.length + 1 : 0
               }
@@ -230,9 +252,11 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
               <GraphicsSettings />
             </WorldHUD>
           </div>
-          <VillageHeader isNight={isNight} />
+          <VillageHeader isNight={evening} place={place} />
         </div>
       )}
+
+      {photoView !== null && !sceneUnavailable && <PhotoControls view={photoView} />}
 
       {sceneUnavailable && (
         <div role="status" className="absolute inset-x-0 top-1/3 z-[60] mx-auto w-fit max-w-[90%] rounded-2xl bg-[#fdfaf6] px-5 py-3 text-center text-sm text-[#493b32] shadow-md">
@@ -244,9 +268,10 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
       )}
       {worldSession !== null && <WorldErrorBoundary>
         <Scene
-          isNight={isNight}
+          place={place}
+          isNight={evening}
           contextLost={sceneUnavailable}
-          onContextLostChange={setSceneUnavailable}
+          onContextLostChange={handleContextLost}
           onCanvasReady={handleCanvasReady}
         >
           <World

@@ -10,6 +10,7 @@ import { SkeletonUtils } from "three-stdlib";
 import { useGraphicsStore } from "@/stores/graphicsStore";
 import { GRAPHICS_PRESETS } from "@/constants/rendering";
 import { ChatBubble } from "./ChatBubble";
+import { photoActive, usePhotoStore } from "@/stores/photoStore";
 import { VisitorNameplate } from "./VisitorNameplate";
 import { PlayerAnimationPlayback } from "@/lib/player/PlayerAnimationPlayback";
 import { offsetWaveRoot } from "@/lib/player/offsetWaveRoot";
@@ -88,8 +89,8 @@ export const usePandaModel = (
   return {
     nodes, materials, scene: clone, profile,
     playAction: playback.play,
-    playResidentAction(name: PlayerAnimType, pace: number, authoredSeconds: number, resume: boolean) {
-      if (playback.playResident(name, pace, authoredSeconds, pendingDelta.current, resume)) pendingDelta.current = 0;
+    playResidentAction(name: PlayerAnimType, pace: number, authoredSeconds: number, resume: boolean, standingUp = false) {
+      if (playback.playResident(name, pace, authoredSeconds, pendingDelta.current, resume, standingUp)) pendingDelta.current = 0;
     },
     getCurrentAction: playback.getCurrentAction,
     getPlaybackAction: playback.getPlaybackAction,
@@ -262,12 +263,14 @@ export const PandaNameTag = ({
 }: {
   id: string;
   nickname: string;
-}) => (
-  <Billboard position={[0, 2.95, 0]}>
+}) => {
+  const hidden = usePhotoStore(photoActive);
+  if (hidden) return null;
+  return <Billboard position={[0, 2.95, 0]}>
     <VisitorNameplate id={id} nickname={nickname} />
     <ChatBubble playerId={id} />
-  </Billboard>
-);
+  </Billboard>;
+};
 
 // Only warm the active visitor rig when the world chunk is requested.
 for (const url of ACTIVE_PLAYER_MODEL.urls) useGLTF.preload(url);

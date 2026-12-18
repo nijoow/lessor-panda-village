@@ -67,7 +67,7 @@ export function createGuestbookRepository(
         cache: "no-store",
         signal: AbortSignal.timeout(8000),
       });
-      if (!response.ok) throw new Error("snapshot_unavailable");
+      if (!response.ok || response.status === 204) throw new Error("snapshot_unavailable");
       const raw: unknown = await response.json();
       if (
         !raw ||
