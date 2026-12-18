@@ -33,8 +33,9 @@ export const House = ({
   );
 
   return (
-    <group position={position} rotation={rotation} scale={scale} dispose={null}>
-      <primitive object={model} />
+    <group position={position} rotation={rotation} scale={scale}>
+      {/* Keep the cached GLB, but let R3F release the porch lamp on exit. */}
+      <primitive object={model} dispose={null} />
       {roof === "terracotta" && <group position={PORCH_LAMP}>
         <mesh><cylinderGeometry args={[0.057, 0.065, 0.13, 8]} />
           <meshStandardMaterial color="#ffdd94" emissive="#ffc673" emissiveIntensity={2.2} /></mesh>

@@ -40,7 +40,7 @@ export const Player = ({
   useSummitView(group, village);
   const shadows = GRAPHICS_PRESETS[quality].shadows;
   return (
-    <group ref={group} position={[arrival.x, 0, arrival.z]} rotation={[0, arrival.ry, 0]} dispose={null}>
+    <group ref={group} position={[arrival.x, 0, arrival.z]} rotation={[0, arrival.ry, 0]}>
       <PandaBody
         nodes={model.nodes}
         materials={model.materials}

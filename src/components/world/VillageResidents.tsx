@@ -130,7 +130,7 @@ function Resident({
     setMenu(false);
     nameButton.current?.focus();
   }
-  return <group ref={group} dispose={null} name={RESIDENT_NAMES[id]}>
+  return <group ref={group} name={RESIDENT_NAMES[id]}>
     <PandaBody {...model} action={model.getCurrentAction()} castShadow={shadows} fakeShadow={!shadows} />
     {!photographing && caption !== null && <Html position={[0, 2.95, 0]} center zIndexRange={[16, 10]} style={{ pointerEvents: "none" }}>
       <div className="resident-caption" onBlur={event => {

@@ -117,7 +117,7 @@ const RemotePlayerInner = ({ id, getPlayerData }: Props) => {
 
   const Body = profile.renderer === "legacy" ? LegacyRemoteBody : PandaBody;
   return (
-    <group ref={groupRef} dispose={null}>
+    <group ref={groupRef}>
       <Body
         nodes={nodes}
         materials={materials}

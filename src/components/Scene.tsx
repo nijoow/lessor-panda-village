@@ -24,17 +24,13 @@ import { WORKSHOP_ROOM } from "@/constants/world/workshop";
 import { ARRIVAL_VIEWS } from "@/constants/world/riverWalk";
 import { WORLD_FOG, GRAPHICS_PRESETS } from "@/constants/rendering";
 
-import { OrbitControls as OrbitImpl } from "three-stdlib";
+import { OrbitControls as OrbitImpl, type Sky as SkyImpl } from "three-stdlib";
 import { useGraphicsStore } from "@/stores/graphicsStore";
 import { useGraphicsMonitor } from "@/hooks/useGraphicsMonitor";
 
 // ──────────────────────────────────────────────────
 // 낮/밤 사이클 (태양 진행도 하나로 조명 + 하늘을 함께 갱신)
 // ──────────────────────────────────────────────────
-interface SkyImpl {
-  material: { uniforms: { sunPosition: { value: THREE.Vector3 } } };
-}
-
 // 그림자맵 갱신 임계값. 이보다 작은 변화는 2048 그림자맵에서 한 텍셀도
 // 움직이지 않으므로 다시 그릴 이유가 없다.
 const SHADOW_MOVE_EPS = 0.02; // 월드 유닛 / 라디안
@@ -47,6 +43,15 @@ export const DayNightCycle = ({ isNight }: { isNight: boolean }) => {
   const dirLightRef = useRef<THREE.DirectionalLight>(null!);
   const ambLightRef = useRef<THREE.AmbientLight>(null!);
   const skyRef = useRef<SkyImpl | null>(null);
+  // Drei creates a new Sky primitive for each village visit. R3F leaves
+  // primitive disposal to its owner, including the sky box and shader.
+  useLayoutEffect(() => {
+    const sky = skyRef.current;
+    return () => {
+      sky?.geometry.dispose();
+      sky?.material.dispose();
+    };
+  }, []);
   const fogRef = useRef<THREE.Fog>(null!);
   const sunProgress = useRef(isNight ? 0 : 1);
   // 그림자 카메라(±30)가 플레이어를 따라다니도록 라이트 타깃을 이동
@@ -199,7 +204,6 @@ export const DayNightCycle = ({ isNight }: { isNight: boolean }) => {
         shadow-bias={-0.0004}
       />
       <Sky
-        // @ts-expect-error drei Sky가 ref 타입을 노출하지 않음
         ref={skyRef}
         distance={450}
         sunPosition={[10, 5, 8]}
