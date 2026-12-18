@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { brushFrame } from "./classic-body.mjs";
-import { headSeatOffset } from "./classic-head.mjs";
+import { brushFrame, isSeatContact } from "./classic-body.mjs";
+import { kerchiefUV } from "./classic-atlas.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
 import { triangles, validatePlayerLod } from "../lib/player-lod.mjs";
@@ -19,8 +19,27 @@ const { MeshoptSimplifier } = fromCli("meshoptimizer");
 
 const levels = [
   { name: "medium", ratio: 0.28, error: 0.008 },
-  { name: "far", ratio: 0.105, error: 0.045 },
+  { name: "far", ratio: 0.12, error: 0.045 },
 ];
+
+// Extreme collapses can leave two opposing copies of one triangle along
+// a crease. Cancel those zero-volume fins before compacting the far mesh.
+function removeFoldovers(indices) {
+  const faces = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    const triangle = indices.subarray(i, i + 3);
+    const start = triangle.indexOf(Math.min(...triangle));
+    const a = triangle[start], b = triangle[(start + 1) % 3], c = triangle[(start + 2) % 3];
+    if (!faces.delete([a, c, b].join())) faces.set([a, b, c].join(), triangle);
+  }
+  const result = new Uint32Array(3 * faces.size);
+  let offset = 0;
+  for (const triangle of faces.values()) {
+    result.set(triangle, offset);
+    offset += 3;
+  }
+  return result;
+}
 
 async function reduceGeometry(io, bytes, { name, ratio, error }) {
   const document = await io.readBinary(bytes);
@@ -48,18 +67,43 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
 
   const position = primitive.getAttribute("POSITION");
   const positions = position.getArray();
+  const uvs = primitive.getAttribute("TEXCOORD_0").getArray();
   const locks = new Uint8Array(position.getCount());
   const indicesByJoint = new Map();
   const joints = primitive.getAttribute("JOINTS_0").getArray(), weights = primitive.getAttribute("WEIGHTS_0").getArray();
   // Retain the support pads and the UV samples in the eyes, including the small catchlights.
   const soleY = position.getMin([])[1];
+  // The upper and lower edges are close enough to collapse into each other
+  // at distance. Retain a sample of both around the complete wrap.
+  const wrapEdges = [.065, .81].map(v => kerchiefUV(v, 0)[0]);
   for (let i = 0; i < locks.length; i++) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
     const x = positions[3*i], y = positions[3*i+1], z = positions[3*i+2];
+    if (isSeatContact(x, y, z)) locks[i] = 1;
+    // Keep the inner arch, outer ankle and widest toe on the same
+    // two lateral cross sections. Unconstrained edge collapses can
+    // bridge the crotch or erase the turn above the paw at distance.
+    if (far && z > -.125 && z < -.062) {
+      if (y > .24 && y < .30 && (Math.abs(x) < .12 || Math.abs(x) > .38)) locks[i] = 1;
+      if (Math.abs(y - .125) < .01 && Math.abs(x) > .45) locks[i] = 1;
+    }
     // The inner toe grooves must remain distinct when the sole is reduced to a few rings.
     if (far && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
-    // Support the upper rib cage under the scarf as well as the outer silhouette.
-    if (far && Math.abs(y-1.255)<0.011 && Math.hypot(x,z+0.018)<0.49) locks[i] = 1;
+    // Hold both sides of the support ring, including the back of the
+    // shoulder. Restrict the lock to the coat tile, away from the folds.
+    const coat = uvs[2*i] > .875 && uvs[2*i+1] > .285 && uvs[2*i+1] < .425;
+    // Protect lower rib and haunch extrema against a long diagonal
+    // flattening the outer silhouette when the far mesh is selected.
+    if (far && coat && Math.abs(z) < .056 && Math.abs(x) > .40 &&
+        (Math.abs(y - .92) < .044 || Math.abs(y - .50) < .045)) locks[i] = 1;
+    if (far && coat && Math.abs(y - 1.255) < .052 && Math.hypot(x, z + .018) < .49) locks[i] = 1;
+    if (far && uvs[2*i+1] > .427 && wrapEdges.some(u => Math.abs(uvs[2*i] - u) < .00001)) {
+      const sector = Math.atan2(x, z + .018) * 7 / Math.PI;
+      if (Math.abs(sector - Math.round(sector)) < .01) locks[i] = 1;
+    }
+    // Preserve the red tip at the chest and the gather above the knot.
+    if (far && z > .4 && y < 1.15 && Math.abs(x) < .09 && uvs[2*i+1] > .427) locks[i] = 1;
+    if (far && z < -.41 && z > -.56 && Math.abs(x) < .42 && Math.abs(y - 1.19) < .004) locks[i] = 1;
     for (let k=0; k<4; k++) {
       const w=weights[4*i+k], joint=joints[4*i+k];
       if (!w) continue;
@@ -70,23 +114,6 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
         if (score>scores[axis]) { scores[axis]=score; vertices[axis]=i; }
       }
     }
-  }
-  // Sample a few landmarks on the front of the original scan. Locking whole
-  // UV islands here would spend the distant mesh budget on just the eyes.
-  const faceLandmarks = [[0, 1.753, 0.86], [0, 1.636, 0.812]];
-  for (const side of [-1, 1]) {
-    const cx = side * 0.248;
-    faceLandmarks.push([cx, 1.923, 0.651], [cx - 0.016, 1.950, 0.644],
-      [cx, 1.873, 0.645], [cx - 0.054, 1.919, 0.628], [cx + 0.054, 1.919, 0.628],
-      [side * 0.047, 1.620, 0.803], [side * 0.084, 1.643, 0.791], [side * 0.050, 1.764, 0.846]);
-  }
-  for (const [x, y, z] of faceLandmarks) {
-    let nearest = 0, best = Infinity;
-    for (let i = 0; i < locks.length; i++) {
-      const error = (positions[3*i] - x)**2 + (positions[3*i+1] - (y + headSeatOffset))**2 + (positions[3*i+2] - z)**2;
-      if (error < best) { best = error; nearest = i; }
-    }
-    locks[nearest] = 1;
   }
   // A plain-colored forearm still needs vertices driven by its own joint after decimation.
   for (const { vertices } of indicesByJoint.values()) for (const i of vertices) locks[i]=1;
@@ -133,11 +160,25 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     }
   }
   const indices = Uint32Array.from(primitive.getIndices().getArray());
+  // The scan is the final, disjoint island. Keep the approved head
+  // triangulations independent of error-driven simplification of the suit.
+  const start = uvs.findIndex((value,i) => !(i%2) && value < .875) / 2;
+  const keys = [];
+  for (let i=start; i<position.getCount(); i++) {
+    keys.push(["POSITION","NORMAL","TEXCOORD_0","JOINTS_0","WEIGHTS_0"]
+      .flatMap(k => primitive.getAttribute(k).getElement(i,[])).join(","));
+  }
+  if (createHash("sha256").update(keys.join(";")).digest("hex") !==
+      "7a3873510e5e747ff948af0b650c245cdd567471283ca2a276c99e51b9141ec3")
+    throw Error("Visitor scan changed: check head correspondence before reduction");
+  const template = readFileSync(new URL("./head-" + name + ".bin", import.meta.url));
+  const head = Uint32Array.from({length:template.length/2}, (_,i) => start + template.readUInt16LE(i*2));
+  const torso = indices.filter(i => i < start);
   const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
-    indices, positions, 3, primitive.getAttribute("TEXCOORD_0").getArray(), 2,
-    far ? [.22, .22] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3, error, far ? ["Regularize"] : [],
+    torso, positions, 3, uvs, 2,
+    far ? [.22, .22] : [.1, .1], locks, Math.floor(indices.length * ratio / 3) * 3 - head.length, error, far ? ["Regularize"] : [],
   );
-  primitive.getIndices().setArray(reduced);
+  primitive.getIndices().setArray(Uint32Array.from([...(far ? removeFoldovers(reduced) : reduced), ...head]));
   compactPrimitive(primitive);
   return document;
 }

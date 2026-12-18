@@ -108,6 +108,14 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
     }
     // At a distance a long triangle can span the whole measurement band.
     // Intersect the skin itself so the result does not depend on vertex placement.
+    // Both arms now belong to the same component as the brush and feet.
+    // Include the actual torso in section measurements, not a hanging arm.
+    for (const side of ["L","R"]) {
+      const hand = mesh.skeleton.bones.indexOf(scene.getObjectByName("hand"+side));
+      assert.ok([...visited].some(i => skinIndex.getX(i)===hand && skinWeight.getX(i)>.9),
+        detail+" shoulder should join the paw to the torso");
+    }
+    const arm = i => /^(arm|forearm|hand)/.test(mesh.skeleton.bones[skinIndex.getX(i)].name);
     const sectionAt = y => {
       const section=[];
       const a=new Vector3(), b=new Vector3();
@@ -118,14 +126,19 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
           b.fromBufferAttribute(position,j);
           if ((a.y>y)===(b.y>y)) continue;
           const point=new Vector3().lerpVectors(a,b,(y-a.y)/(b.y-a.y));
-          if (point.z>-0.2) section.push(point);
+          if (point.z>-.2 && !arm(i) && !arm(j)) section.push(point);
         }
       }
       assert.ok(section.length>=6,detail+" must expose a section through the torso");
       return section;
     };
-    const middle=sectionAt(0.92), hips=sectionAt(0.50);
-    assert.ok(width(hips)<width(middle)*0.93, detail+" should taper from ribcage to legs");
+    const middle=sectionAt(.92), hip=sectionAt(.63), ankle=sectionAt(.26), sole=sectionAt(.12);
+    assert.ok(width(ankle)<width(hip)*.90, detail+" haunch should taper into the ankle");
+    assert.ok(width(sole)>width(ankle)*1.04, detail+" paws must support the narrower ankle");
+    for (const side of [-1,1]) {
+      const leg=ankle.filter(p=>p.x*side>0);
+      assert.ok(leg.length && Math.min(...leg.map(p=>Math.abs(p.x)))>.04, detail+" separate shins");
+    }
     assert.ok(Math.max(...middle.map(p=>p.z))<0.41, detail+" belly should follow the chest in profile");
   }
 });

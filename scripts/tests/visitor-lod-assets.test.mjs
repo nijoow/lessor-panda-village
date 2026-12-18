@@ -51,6 +51,7 @@ for (const [level, budget] of Object.entries(budgets)) {
     for (const range of [bench.leftFootGapRange, bench.rightFootGapRange]) {
       assert.ok(range.every((y) => Math.abs(y) < 0.005));
     }
+    assert.ok(bench.rumpGapRange.every(y => Math.abs(y) < 0.008), "hips stay supported on the shared seat");
     assert.equal(bench.tailVertexSamplesInsideBoard, 0);
     const feet = weightedFeet(original.scene);
     const mixer = new AnimationMixer(original.scene);

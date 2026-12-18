@@ -1,20 +1,21 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
-import { armUV } from "./classic-atlas.mjs";
+import { addPlushForm } from "./classic-details.mjs";
+import { bodyUV } from "./classic-atlas.mjs";
 
 // Shoulder socket, upper arm, elbow, wrist, then the rounded mitten. Stations
 // are in the same open bind pose as the village rig. Mirror one sculpt so the
-// two paws have the same palm construction, including the inward-facing pads.
+// two paws have the same palm construction, including the raised pads.
 const stations = [
-  [0.335, 1.175, 0.008, 0, 0],
-  [0.407, 1.157, 0.005, 0.122, 0.132],
-  [0.493, 1.122, 0.005, 0.158, 0.157],
-  [0.58, 1.071, 0.02, 0.157, 0.154],
-  [0.66, 1.02, 0.05, 0.151, 0.146],
-  [0.724, 0.975, 0.082, 0.149, 0.144],
-  [0.78, 0.935, 0.117, 0.149, 0.144],
-  [0.816, 0.912, 0.145, 0.150, 0.145],
-  [0.867, 0.878, 0.178, 0.151, 0.145],
-  [0.918, 0.845, 0.205, 0.140, 0.137],
+  [.24, 1.175, .010, 0, 0],
+  [.351, 1.135, .008, .118, .126],
+  [.471, 1.086, -.010, .173, .164],
+  [.579, 1.018, .003, .178, .165],
+  [.658, .970, .029, .162, .159],
+  [.735, .946, .074, .152, .148],
+  [.78, .935, .117, .153, .143],
+  [0.816, 0.912, 0.145, 0.161, 0.157],
+  [0.867, 0.878, 0.178, 0.168, 0.163],
+  [0.918, 0.845, 0.205, 0.158, 0.157],
   [0.962, 0.820, 0.231, 0.111, 0.109],
   [0.993, 0.805, 0.247, 0.070, 0.069],
   [1.011, 0.798, 0.255, 0, 0],
@@ -45,53 +46,70 @@ function surface(t, u) {
   const width = new Vector3().crossVectors(axis, outer);
   const angle = u * Math.PI * 2;
   const thumb = 0.009 * Math.exp(-(((t - 0.745) / 0.075) ** 2)) * Math.max(0, Math.cos(angle - 2.15)) ** 6;
+  // Spread three rounded digits across the presenting side of the mitten.
+  const palm = angle - .72 * Math.PI;
+  const fingers = soft(.74, .91, t) * (1 - soft(.93, 1, t));
+  const lobe = Math.cos(12 * palm) * Math.max(0, Math.cos(palm)) ** 2;
   return center
+    .addScaledVector(axis, .049 * soft(.52, 1, t) + .009 * fingers * lobe)
+    .addScaledVector(width, .009 * Math.sin(angle) * soft(.55, .72, t) * (1 - soft(.78, 1, t)))
     .addScaledVector(outer, (r.y + thumb) * Math.cos(angle))
     .addScaledVector(width, (r.x + thumb) * Math.sin(angle));
 }
 
+// Raised pads reuse the sole pigment. Set each into the curved palm so
+// the three small beans stay distinct through the wrist roll in RepaWave.
+function addPalm(data, side, hand) {
+  const mirror = p => new Vector3(side * p.x, p.y, p.z);
+  for (const [u, t, rx, ry] of [
+    [.36, .71, .076, .048], [.275, .823, .029, .031],
+    [.36, .845, .031, .034], [.445, .823, .029, .031],
+  ]) {
+    const center = mirror(surface(t, u));
+    const across = mirror(surface(t, u + .001).sub(surface(t, u - .001))).normalize();
+    const along = mirror(surface(t + .001, u).sub(surface(t - .001, u))).normalize();
+    const normal = across.clone().cross(along).normalize().multiplyScalar(side);
+    const up = normal.clone().cross(across);
+    addPlushForm(data, hand, 5, 12, (v, a) => {
+      const r = Math.sin(Math.PI * v);
+      return center.clone()
+        .addScaledVector(across, rx * r * Math.cos(a))
+        .addScaledVector(up, ry * r * Math.sin(a))
+        .addScaledVector(normal, (t < .78 ? -.019 : .006) - .029 * Math.cos(Math.PI * v));
+    }, () => bodyUV(.35, 1, 0));
+  }
+}
+
+// Swept circular sections along a bowed arm. Project onto the closest
+// centreline segment, then evaluate the interpolated radius. A rounded
+// end cap and three scallops support the raised cushions.
+const path = Array.from({length:33},(_,i)=>{
+  const t = i/32;
+  const p = centers.getPoint(t);
+  p.addScaledVector(centers.getTangent(t), .049*soft(.52,1,t));
+  const radius = radii.getPoint(t);
+  return {x:p.x,y:p.y,z:p.z,r:(radius.x+radius.y)/2};
+});
+
+export function sleeveField(x,y,z) {
+  let distance=2;
+  if (x<.14 || y<.51 || z<-.27 || z>.46 || y>1.46) return {distance,t:0};
+  for (let i=1;i<path.length;i++) {
+    const a=path[i-1], b=path[i];
+    const dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;
+    const vx=x-a.x, vy=y-a.y, vz=z-a.z;
+    const ratio=MathUtils.clamp((dx*vx+dy*vy+dz*vz)/(dx*dx+dy*dy+dz*dz),0,1);
+    const d=Math.hypot(vx-dx*ratio,vy-dy*ratio,vz-dz*ratio)-MathUtils.lerp(a.r,b.r,ratio);
+    distance=Math.min(d,distance);
+  }
+  // Station weights follow an axial coordinate, not the winning sphere
+  // in the distance field. This avoids a hard change at the elbow.
+  const along = .785*(x-.498) - .494*(y-1.124) + .373*z;
+  return {distance,t:MathUtils.clamp(.156+along*1.28,0,1)};
+}
+
 export function buildClassicArms(jointNames) {
   const data = { position: [], normal: [], uv: [], joints: [], weights: [], indices: [] };
-  const rows = 28,
-    segments = 24;
-  for (const side of [-1, 1]) {
-    const base = data.position.length / 3;
-    const suffix = side < 0 ? ".L" : ".R";
-    const joints = ["spine", "arm" + suffix, "forearm" + suffix, "hand" + suffix].map((n) => jointNames.indexOf(n));
-    if (joints.includes(-1)) throw new Error("Classic forepaw is missing an arm joint");
-    for (let row = 0; row <= rows; row++) {
-      const t = row / rows,
-        shoulder = soft(0.035, 0.24, t),
-        elbow = soft(0.235, 0.49, t),
-        wrist = soft(0.445, 0.68, t);
-      for (let col = 0; col <= segments; col++) {
-        const u = col / segments,
-          p = surface(t, u);
-        let n;
-        if (row === 0 || row === rows) {
-          n = centers.getTangent(t).multiplyScalar(row === 0 ? -1 : 1);
-        } else {
-          const around = surface(t, u + 0.0002).sub(surface(t, u - 0.0002));
-          const along = surface(t + 0.0002, u).sub(surface(t - 0.0002, u));
-          n = around.cross(along).normalize();
-        }
-        data.position.push(side * p.x, p.y, p.z);
-        data.normal.push(side * n.x, n.y, n.z);
-        data.uv.push(...armUV(u, t));
-        data.joints.push(...joints);
-        data.weights.push(
-          1 - shoulder,
-          shoulder * (1 - elbow),
-          shoulder * elbow * (1 - wrist),
-          shoulder * elbow * wrist,
-        );
-        if (row === rows || col === segments) continue;
-        const a = base + row * (segments + 1) + col,
-          b = a + segments + 1;
-        if (row > 0) data.indices.push(...(side > 0 ? [a, a + 1, b] : [a, b, a + 1]));
-        if (row < rows - 1) data.indices.push(...(side > 0 ? [a + 1, b + 1, b] : [a + 1, b, b + 1]));
-      }
-    }
-  }
+  for (const side of [-1,1]) addPalm(data,side,jointNames.indexOf(side<0 ? "hand.L" : "hand.R"));
   return data;
 }

@@ -106,3 +106,45 @@ export function buildClassicHead(scan, jointNames, simplifier, triangleBudget) {
   }
   return head;
 }
+
+// A few tiny islands on the back of the scan sample dark atlas padding.
+// Move just their contaminated corners into nearby ginger, keeping the
+// restored mesh, front UVs and all three shared texture maps intact.
+export function cleanNapeUVs({ position, uv, indices }, { data, width, height }) {
+  const valence = new Uint16Array(position.length / 3);
+  for (const j of indices) valence[j]++;
+  // Single-triangle scraps can straddle several unrelated atlas islands.
+  // Reproject those as a unit into the uninterrupted nape patch.
+  for (let i = 0; i < indices.length; i += 3) {
+    const ids = indices.subarray(i, i + 3);
+    if (!ids.every(j => valence[j] === 1 && position[3 * j + 2] < -.35 &&
+      position[3 * j + 1] > 1.41 && position[3 * j + 1] < 2.05 && Math.abs(position[3 * j]) < .6)) continue;
+    for (const j of ids) {
+      uv[2 * j] = (347 + position[3 * j] * 12) / 2048;
+      uv[2 * j + 1] = (987 - (position[3 * j + 1] - 1.7) * 12) / 1792;
+    }
+  }
+  const clean = (x, y) => {
+    if (x < 3 || x >= width - 3 || y < 3 || y >= height - 3) return false;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const i = 3 * ((y + dy) * width + x + dx);
+      if (data[i] < 186 || data[i + 1] < 86 || data[i] - data[i + 1] < 60) return false;
+    }
+    return true;
+  };
+  for (let j = 0; j < position.length / 3; j++) {
+    const y = position[3 * j + 1];
+    if (position[3 * j + 2] > -.35 || y < 1.41 || y > 2.05 || Math.abs(position[3 * j]) > .6) continue;
+    const x0 = Math.floor(uv[2 * j] / faceAtlasWidth * width);
+    const y0 = Math.floor(uv[2 * j + 1] * height);
+    if (clean(x0, y0)) continue;
+    search: for (let r = 1; r <= 12; r++) {
+      for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !clean(x0 + dx, y0 + dy)) continue;
+        uv[2 * j] += dx * faceAtlasWidth / width;
+        uv[2 * j + 1] += dy / height;
+        break search;
+      }
+    }
+  }
+}

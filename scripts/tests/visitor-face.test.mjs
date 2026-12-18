@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { Raycaster, Vector3 } from "three";
+import { AnimationMixer, Raycaster, Vector3 } from "three";
 import urls from "../../src/constants/visitorLods.json" with { type: "json" };
 import assets from "../../src/constants/assets.json" with { type: "json" };
 import { brushFrame } from "../visitor/classic-body.mjs";
@@ -94,3 +94,59 @@ for (const [detail, url] of Object.entries(urls)) {
     }
   });
 }
+
+test("the presenting paw exposes three finger pads and a palm in the near and medium wave", async () => {
+  const { scene, animations } = await loadPlayerRig(urls.near);
+  const mesh = scene.getObjectByName("ClassicVisitorBody");
+  const mixer = new AnimationMixer(scene);
+  const wave = animations.find(clip => clip.name === "RepaWave");
+  mixer.clipAction(wave).play();
+  mixer.setTime(wave.duration * .38);
+  scene.updateMatrixWorld(true);
+  // Probe the visible pigment at the crest of the wave before the whole-model ground offset.
+  for (const level of ["near", "medium"]) {
+    if (level === "medium") mesh.geometry = (await loadPlayerRig(urls.medium)).scene.getObjectByName(mesh.name).geometry;
+    const sample = (x, y) => sampleSurface(mesh, new Vector3(x, y, 5), new Vector3(0, 0, -1));
+    const cocoa = sample(.787, 1.376);
+    for (const [x, y] of [[.758, 1.413], [.813, 1.410], [.854, 1.373], [.789, 1.324]]) {
+      const pad = sample(x, y);
+      assert.ok(pad[0] > cocoa[0] + 30 && pad[1] > cocoa[1] + 20, level + " paw pad at " + x);
+    }
+  }
+});
+
+test("the palm pads turn inward during the stride and only the waving paw turns out", async () => {
+  const { scene, animations } = await loadPlayerRig(urls.near);
+  const body = scene.getObjectByName("ClassicVisitorBody");
+  const { uv, position } = body.geometry.attributes;
+  // The large palm cushion comes first on each hand. Its two polar
+  // vertices bracket four rings of twelve points on the hand bone.
+  const pads = [-1, 1].map(side => {
+    const ids = [];
+    for (let i = 0; i < uv.count; i++) {
+      if (uv.getX(i) > .875 && uv.getY(i) > .285 && uv.getY(i) < .29 && position.getX(i) * side > .55)
+        ids.push(i);
+    }
+    assert.equal(ids.length, 4 * 50);
+    return () => body.getVertexPosition(ids[49], new Vector3())
+      .sub(body.getVertexPosition(ids[0], new Vector3())).normalize();
+  });
+  const mixer = new AnimationMixer(scene);
+  for (const clip of animations.filter(a => /^(RepaIdle|RepaWalk|RepaRun|RepaWave)$/.test(a.name))) {
+    mixer.stopAllAction();
+    mixer.clipAction(clip).reset().play();
+    const frames = Math.round(clip.duration * 200);
+    let previous;
+    for (let i = 0; i <= frames; i++) {
+      const phase = i / frames;
+      mixer.setTime(clip.duration * phase);
+      scene.updateMatrixWorld(true);
+      const [left, right] = pads.map(read => read());
+      assert.ok(left.x > .7, clip.name + " free paw");
+      if (clip.name !== "RepaWave" || phase < .015 || phase > .985) assert.ok(right.x < -.7, clip.name);
+      if (clip.name === "RepaWave" && phase >= .25 && phase <= .75) assert.ok(right.z > .85);
+      if (previous) assert.ok(previous.angleTo(right) < .12, clip.name + " palm must turn continuously");
+      previous = right;
+    }
+  }
+});

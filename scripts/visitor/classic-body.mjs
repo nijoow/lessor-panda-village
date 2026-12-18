@@ -1,5 +1,8 @@
+import { sleeveField } from "./classic-arms.mjs";
+import { blendHaunchWeights, blendShoulders, fairLowerBelly } from "./classic-volume.mjs";
 import { MathUtils, Vector3 } from "three";
 import { bodyUV, kerchiefUV } from "./classic-atlas.mjs";
+import { addPlushForm } from "./classic-details.mjs";
 
 const smooth = (a, b, v) => MathUtils.smoothstep(v, a, b);
 const clamp = MathUtils.clamp;
@@ -8,8 +11,8 @@ const fieldStep = 0.042;
 const surface = () => ({ position: [], normal: [], uv: [], joints: [], weights: [], indices: [] });
 
 export function brushFrame(t) {
-  const center = new Vector3(0.33 * t * t, 0.68 - 0.095 * t + 0.815 * t * t, -0.245 - 1.43 * t + 0.46 * t * t);
-  const tangent = new Vector3(0.66 * t, -0.095 + 1.63 * t, -1.43 + 0.92 * t).normalize();
+  const center = new Vector3((0.33 + 0.20 * t) * t * t, 0.68 - 0.095 * t + 0.815 * t * t, -0.245 - 1.43 * t + 0.38 * t * t);
+  const tangent = new Vector3((0.66 + 0.60 * t) * t, -0.095 + 1.63 * t, -1.43 + 0.76 * t).normalize();
   const across = new Vector3(-tangent.z, 0, tangent.x).normalize();
   return { center, tangent, across, up: across.clone().cross(tangent) };
 }
@@ -19,23 +22,24 @@ export function brushFrame(t) {
 function brushSample(x, y, z) {
   let t = clamp((-z - 0.245) / 1.12, 0, 1);
   for (let i = 0; i < 3; i++) {
-    const dx = 0.33 * t * t - x,
+    const dx = (0.33 + 0.20 * t) * t * t - x,
       dy = 0.68 - 0.095 * t + 0.815 * t * t - y,
-      dz = -0.245 - 1.43 * t + 0.46 * t * t - z;
-    const vx = 0.66 * t,
+      dz = -0.245 - 1.43 * t + 0.38 * t * t - z;
+    const vx = (0.66 + 0.60 * t) * t,
       vy = -0.095 + 1.63 * t,
-      vz = -1.43 + 0.92 * t;
+      vz = -1.43 + 0.76 * t;
     t = clamp(
-      t - (dx * vx + dy * vy + dz * vz) / (vx * vx + vy * vy + vz * vz + 0.66 * dx + 1.63 * dy + 0.92 * dz),
+      t - (dx * vx + dy * vy + dz * vz) / (vx * vx + vy * vy + vz * vz + (0.66 + 1.20 * t) * dx + 1.63 * dy + 0.76 * dz),
       -0.18,
       1.32,
     );
   }
-  const dx = x - 0.33 * t * t,
+  const dx = x - (0.33 + 0.20 * t) * t * t,
     dy = y - (0.68 - 0.095 * t + 0.815 * t * t),
-    dz = z - (-0.245 - 1.43 * t + 0.46 * t * t);
-  const radius = 0.208 + 0.133 * smooth(0.055, 0.55, t) - 0.012 * smooth(0.68, 0.85, t);
-  const cap = t < 0 ? t / 0.16 : Math.max(0, (t - 0.8) / 0.2);
+    dz = z - (-0.245 - 1.43 * t + 0.38 * t * t);
+  const radius = 0.208 + 0.133 * smooth(0.055, 0.55, t)
+    + 0.025 * smooth(0.32, 0.61, t) - 0.068 * smooth(0.65, 1, t);
+  const cap = t < 0 ? t / 0.16 : Math.max(0, (t - 0.78) / 0.22);
   return { t, distance: Math.hypot(dx, dy, dz, cap * radius) - radius };
 }
 
@@ -53,13 +57,45 @@ const originalNeckY = 1.50;
 const upperTorsoScale = 0.75;
 export const neckY = waistY + upperTorsoScale * (originalNeckY - waistY);
 
-function torso(x, y, z) {
-  const h = y > waistY ? waistY + (y - waistY) / upperTorsoScale : y;
-  const lower = ellipsoid(x, h - 0.891, z + 0.035 - 0.028 * (h - 0.74),
-    0.508 + 0.046 * smooth(0.44, 1.12, h), 0.566, 0.415);
-  // A broad, shallow rib cage continues up underneath the collar on all sides.
-  const chest = ellipsoid(x, h - 1.19, z + 0.018, 0.49, 0.47, 0.398);
-  return union(lower, chest, unionShare(lower, chest, 0.078), 0.078);
+// A loft of elliptical sections under the scarf. Independent width,
+// front and back rails let the belly roll under above the hind legs
+// without pushing the haunch off its bench support.
+const sections = [
+  // height, half width, front, back
+  [.503, .055, .012, -.111],
+  [.543, .230, .133, -.216],
+  [.600, .412, .246, -.318],
+  [.708, .426, .304, -.377],
+  [.817, .459, .338, -.398],
+  [.963, .450, .332, -.387],
+  [1.08, .423, .322, -.362],
+  [1.19, .383, .319, -.341],
+  [1.28, .359, .307, -.343],
+  [1.38, .303, .243, -.284],
+  [1.46, .035, .015, -.071],
+];
+
+function torso(x,y,z) {
+  let j = 1;
+  while (j < sections.length-1 && y > sections[j][0]) j++;
+  const a = sections[j-1], b = sections[j];
+  const prev = sections[Math.max(0,j-2)], next = sections[Math.min(sections.length-1,j+1)];
+  const h = b[0]-a[0], t = clamp((y-a[0])/h, 0, 1);
+  function rail(k) {
+    const u = (b[k]-prev[k])/(b[0]-prev[0]);
+    const v = (next[k]-a[k])/(next[0]-a[0]);
+    return a[k]*(1+2*t)*(1-t)**2 + b[k]*t*t*(3-2*t) + h*t*(1-t)*((1-t)*u-t*v);
+  }
+  const w=rail(1), front=rail(2), back=rail(3);
+  const radius=(front-back)/2;
+  const core=(Math.hypot(x/w,(z-.5*(front+back))/radius)-1)*radius;
+  const shell=Math.max(core,sections[0][0]-y,y-sections.at(-1)[0]);
+  const pelvis = ellipsoid(x, y-.624, z+.038, .424, .172, .265);
+  const chest = union(shell,pelvis,unionShare(shell,pelvis,.119),.119);
+  const rump=ellipsoid(x, y-.891, z+.035-.028*(y-.74),
+    .508+.033*smooth(.44,1.12,y),.566,.415+.007*smooth(.52,.83,y));
+  const seat=(1-smooth(-.32,-.168,z))*(1-smooth(.53,.72,y));
+  return MathUtils.lerp(chest,rump,seat);
 }
 
 function chestRadius(angle, y) {
@@ -84,42 +120,62 @@ function sculpt(x, y, z, detail) {
   // Round off the underside of the haunch where its weight rests on the bench.
   const seat = (1 - smooth(-0.34, -0.1, z)) * (1 - smooth(0.18, 0.47, Math.abs(x)));
   y -= 0.056 * seat * smooth(0.21, 0.37, y) * (1 - smooth(0.49, 0.72, y));
+  // A convex outer haunch rolls over the thigh into a soft ankle.
+  // Only the lateral rail moves. Keep the inner arch and the heel
+  // support path fixed through the walking and seated poses.
+  const bell = (v,width) => Math.exp(-((v/width)**2));
+  const sideEase = smooth(.235,.395,Math.abs(x)) * (1-smooth(.51,.61,Math.abs(x))) *
+    smooth(-.44,-.245,z) * (1-smooth(.77,.85,y));
+  const hip = .062*bell(y-.682,.176) + .030*bell(y-.532,.096);
+  const ankle = .042*bell(y-.264,.113) + .016*bell(y-.396,.108);
+  const bindX = x;
+  x -= Math.sign(x)*sideEase*(hip-ankle-.010*bell(y-.415,.072));
   const trunk = torso(x, y, z);
-  const right = Math.abs(x),
-    cx = 0.266 + 0.015 * smooth(0.24, 0.68, y);
-  const leg = ellipsoid(right - cx, y - 0.43, z + 0.117, 0.163 + 0.027 * smooth(0.23, 0.55, y) + 0.026 * (1 - smooth(cx-0.14,cx,right)), 0.329, 0.173);
-  const px = right - 0.264,
-    pz = z + 0.105;
+  const right = Math.abs(x);
+  // Paired thighs lead away from the pelvis at a slight angle. Their
+  // outer curve is separate from both the belly and the planted paws.
+  const reach = smooth(.23,.66,y);
+  const upper = ellipsoid(right-(.282-.088*reach),y-.478,z+.006,.204,.221,.227);
+  const lower = ellipsoid(right-.271,y-.307,z+.092,.16,.193,.165);
+  const leg = union(upper,lower,unionShare(upper,lower,.118),.118);
+  const px = right-.27, pz = z+.105;
   // Three soft toe lobes share a single pad. The heel stays short and the
   // underside stays broad enough for the animated heel-to-toe roll.
-  const groove = Math.exp(-(((Math.abs(px) - 0.051) / 0.018) ** 2)) * smooth(0.028, 0.123, pz);
+  const groove = Math.exp(-(((Math.abs(px) - 0.054) / 0.022) ** 2)) * smooth(0.028, 0.123, pz);
   const pawY = floorY + 0.095;
-  let paw = ellipsoid(px, y - pawY, pz + 0.017 * groove, 0.182, y < pawY ? 0.095 : 0.132 - 0.021 * groove, 0.185);
+  let paw = ellipsoid(px, y - pawY, pz + 0.023 * groove, 0.205, y < pawY ? 0.095 : 0.147 - 0.022 * groove, 0.185);
   if (pz > 0 && pz < 0.31 && y < 0.32 && Math.abs(px) < 0.28) {
-    for (const off of [-0.097, 0, 0.097]) {
-      const outer = Math.abs(off) / 0.097;
-      const toe = ellipsoid(px - off, y - 0.129 + 0.007 * outer, pz - 0.144 + 0.032 * outer, 0.07, 0.075, 0.083);
-      paw = union(paw, toe, unionShare(paw, toe, 0.019), 0.019);
+    for (const off of [-.114, 0, .114]) {
+      const outer = Math.abs(off) / .114;
+      const toe = ellipsoid(px - off, y - 0.135 + 0.006 * outer, pz - 0.149 + 0.023 * outer, .079, .079, .083);
+      paw = union(paw, toe, unionShare(paw, toe, 0.022), 0.022);
     }
   }
-  const hp = unionShare(leg, paw, 0.07),
-    limb = union(leg, paw, hp, 0.07);
-  const hl = unionShare(trunk, limb, 0.105),
-    fur = union(trunk, limb, hl, 0.105);
-  const brush = z < 0.055 ? brushSample(x, y, z) : { t: 0, distance: 3 };
+  const hp = unionShare(leg, paw, 0.084),
+    limb = union(leg, paw, hp, 0.084);
+  const hl = unionShare(trunk, limb, .110),
+    fur = union(trunk, limb, hl, .110);
+  const brush = z < 0.055 ? brushSample(bindX, y, z) : { t: 0, distance: 3 };
   const ht = unionShare(fur, brush.distance, 0.205);
-  const value = union(fur, brush.distance, ht, 0.205);
+  const body = union(fur, brush.distance, ht, 0.205);
+  // The arm and chest share a skin and normals all the way through
+  // the axilla. Preserve independent movement at the elbow and wrist.
+  const sleeve = sleeveField(Math.abs(bindX),y,z);
+  const blend = .108*(1-smooth(.48,.64,right))+.012;
+  const arm = unionShare(body, sleeve.distance, blend);
+  const value = union(body, sleeve.distance, arm, blend);
   if (!detail) return value;
-  return { t: clamp(brush.t, 0, 1), limb: hl * (1 - ht), paw: hp, tail: ht, groove };
+  return { arm, station:sleeve.t, t: clamp(brush.t, 0, 1), limb: hl * (1 - ht), paw: hp, tail: ht, groove };
 }
 
 function furAt(x, y, z, d) {
   const t = d.t;
   const base = 0.326 + 0.083 * smooth(0.29, 1.24, y);
   const toes = smooth(0.035, 0.145, z + 0.105) * (1 - smooth(0.13, 0.24, y));
-  const leg = 0.252 + 0.073 * smooth(0.08, 0.42, y) + 0.095 * toes - 0.085 * d.groove;
-  const cocoa = MathUtils.lerp(base, leg, d.limb);
-  const azimuth = Math.atan2(y - (0.68 - 0.095 * t + 0.815 * t * t), x - 0.33 * t * t);
+  const leg = 0.215 + 0.088 * smooth(.124, .525, y) + .126 * toes - 0.085 * d.groove;
+  const cocoa = MathUtils.lerp(MathUtils.lerp(base, leg, d.limb),
+    .37 - .095*smooth(.35,.98,d.station), d.arm);
+  const azimuth = Math.atan2(y - (0.68 - 0.095 * t + 0.815 * t * t), x - (0.33 + 0.20 * t) * t * t);
   const pigment = cocoa + 0.11 * d.tail * smooth(0.22, 0.46, t) * Math.sin(azimuth);
   const px = Math.abs(x) - 0.264,
     pz = z + 0.105;
@@ -137,9 +193,10 @@ export function buildClassicBody(jointNames) {
     spine = bone("spine");
   const hind = [".L", ".R"].map((side) => ["leg", "shin", "foot"].map((name) => bone(name + side)));
   const tail = ["tail.01", "tail.02", "tail.03"].map(bone);
+  const sleeves = [".L", ".R"].map(side => ["arm","forearm","hand"].map(name=>bone(name+side)));
   const step = fieldStep,
-    origin = [-0.75, -0.064, -1.9],
-    counts = [42, 44, 65];
+    origin = [-1.128, -0.064, -1.9],
+    counts = [56, 44, 65];
   const [nx, ny, nz] = counts,
     plane = nx * ny,
     total = plane * nz,
@@ -206,17 +263,26 @@ export function buildClassicBody(jointNames) {
         const d = sculpt(p.x, p.y, p.z, true);
         mesh.uv.push(...furAt(p.x, p.y, p.z, d));
         const brush = d.tail * smooth(0.1, 0.32, d.t);
-        const limb = d.limb * (1 - smooth(0.5, 0.74, p.y));
+        // Anchor the saddle between the opposing thighs to the pelvis.
+        const medial = smooth(.018, .196, Math.abs(p.x));
+        const saddle = MathUtils.lerp(1, medial, smooth(.158, .316, p.y));
+        const limb = d.limb * (1 - smooth(.37, .725, p.y)) * saddle;
         const back = 1 - limb - brush,
           chest = smooth(0.75, 1.12, p.y);
-        const foot = 1 - smooth(0.18, 0.34, p.y),
-          thigh = smooth(0.32, 0.55, p.y);
+        const foot = 1 - smooth(.18, .315, p.y),
+          thigh = smooth(.206, .502, p.y);
         const leg = hind[Number(p.x > 0)],
           distal = smooth(0.26, 0.59, d.t),
           tip = smooth(0.56, 0.84, d.t);
+        const shoulder = d.arm*smooth(.06,.295,d.station);
+        const elbow = smooth(.202,.56,d.station), wrist = smooth(.398,.615,d.station);
+        const sleeve = sleeves[Number(p.x>0)];
         const influence = [
-          [hips, back * (1 - chest)],
-          [spine, back * chest],
+          [sleeve[0], shoulder*(1-elbow)],
+          [sleeve[1], shoulder*elbow*(1-wrist)],
+          [sleeve[2], shoulder*elbow*wrist],
+          [hips, back * (1 - chest)*(1-shoulder)],
+          [spine, back * chest*(1-shoulder)],
           [leg[0], limb * (1 - foot) * thigh],
           [leg[1], limb * (1 - foot) * (1 - thigh)],
           [leg[2], limb * foot],
@@ -249,6 +315,9 @@ export function buildClassicBody(jointNames) {
           else mesh.indices.push(p, r, q, p, s, r);
         }
       }
+  fairLowerBelly(mesh);
+  blendHaunchWeights(mesh, hips, hind);
+  blendShoulders(mesh, hips, spine, sleeves);
   // Keep the absolute plant of the existing village foot and bench clips.
   for (const sign of [-1, 1]) {
     let low = Infinity;
@@ -263,27 +332,28 @@ export function buildClassicBody(jointNames) {
 
 export function buildKerchief(jointNames) {
   const mesh = surface(),
-    rings = 76;
-  // A rolled top binding, a thin turned hem, and a soft offset flap at the nape.
+    rings = 56;
+  // Depth is measured from the actual torso. The high side edges ride
+  // above the arm sockets. The gathered back falls lower under the knot.
   const section = [
-    [1, -0.012], [1, 0.008], [0.94, 0.017], [0.82, 0.019], [0.73, 0.009],
-    [0.60, 0.005], [0.40, 0.008], [0.065, 0.009], [0.016, 0.008], [0, 0.002],
-    [0.026, -0.007], [0.40, -0.012], [0.93, -0.013],
+    [1, 0], [.96, .032], [.81, .047], [.67, .022], [.58, .010], [.44, .031],
+    [.25, .018], [.065, .017], [0, .008], [.036, -.004], [.44, -.009], [.94, -.009],
   ];
-  const creaseY = a => neckY-0.059 + 0.015*Math.sin(a+0.4) + 0.007*Math.cos(2*a);
   function point(angle, v, depth) {
     const sn = Math.sin(angle), cs = Math.cos(angle);
-    const distance = (center) => Math.abs(Math.atan2(Math.sin(angle-center), Math.cos(angle-center)));
-    const tip = (center, width) => Math.max(0, 1 - (Math.sqrt(distance(center)**2 + 0.0012) - 0.035) / width);
-    const front = tip(0.025, 1.21);
-    const back = tip(2.66, 0.91);
-    const top = neckY + 0.041 - 0.012 * cs;
-    const hem = top - (0.090 + 0.323 * front + 0.134 * back);
-    const y = MathUtils.lerp(hem, top, v);
-    const roll = 0.010 * Math.sin(2 * angle - 4 * v) * Math.sin(Math.PI * v);
-    const fold = 0.027 * Math.exp(-(((y-creaseY(angle)-0.023)/0.025)**2));
-    const r = chestRadius(angle, y) + 0.014 + depth + roll + fold;
-    return new Vector3(r * sn, y, -0.018 + r * cs);
+    const distance = Math.abs(Math.atan2(Math.sin(angle), cs));
+    const front = Math.max(0, 1 - (Math.hypot(distance, .055) - .055) / 1.25);
+    const back = Math.max(0, -cs);
+    const top = neckY + .032 - .013 * cs + .055 * back;
+    const hem = top - (.051 + .349 * front + .218 * back ** 2);
+    const y = MathUtils.lerp(hem, top, v) + .012 * Math.sin(3 * angle) * Math.sin(Math.PI * v);
+    const gather = .009 * Math.sin(4 * angle + v * 2) * back;
+    const fold = .018 * Math.sin(3 * angle - v * 4) * front;
+    // The back roll encloses the small red binding still on the head scan.
+    const radius = MathUtils.lerp(chestRadius(angle, y) + .021, .426 + .073 * sn * sn,
+      smooth(.18, .55, back) * smooth(.46, .79, v));
+    const r = radius + depth + (fold + gather) * Math.sin(Math.PI * v);
+    return new Vector3(r * sn, y, -.018 + r * cs);
   }
   const spine = jointNames.indexOf("spine"),
     head = jointNames.indexOf("head"),
@@ -300,7 +370,7 @@ export function buildKerchief(jointNames) {
       const normal = along.cross(around).normalize();
       mesh.position.push(...p.toArray());
       mesh.normal.push(...normal.toArray());
-      const crease = Math.exp(-(((p.y-creaseY(angle))/0.017)**2));
+      const crease = Math.exp(-(((v - .58) / .08) ** 2));
       mesh.uv.push(...kerchiefUV(v, 0.31 + 0.29*Math.cos(2*angle+v*2) - 0.92*crease));
       const follow = 0.22 * smooth(neckY - 0.09, neckY + 0.04, p.y);
       mesh.joints.push(spine, head, 0, 0);
@@ -312,5 +382,28 @@ export function buildKerchief(jointNames) {
       mesh.indices.push(a, d, c, a, c, b);
     }
   }
+  // Tie opposite the sweep of the brush. Two folded ends spread out
+  // over the back, with a softly pinched binding covering both roots.
+  const knot = new Vector3(-.165, 1.16, -.445);
+  for (const side of [-1, 1]) {
+    addPlushForm(mesh, spine, 7, 10, (t, a) => {
+      const width = Math.sin(Math.PI * t) ** .65;
+      const x = knot.x + side * (.016 + .178 * t) + .079 * width * Math.cos(a);
+      const y = knot.y - (side < 0 ? .154 : .189) * t + side * .037 * width * Math.cos(a);
+      const z = -.453 + .89 * x * x + width * (.022 * Math.sin(a) + .012 * Math.cos(2 * a));
+      return new Vector3(x, y, z);
+    }, (t, a) => kerchiefUV(1 - t, .5 * Math.cos(2 * a)));
+  }
+  addPlushForm(mesh, spine, 9, 14, (t, a) => {
+    const r = Math.sin(Math.PI * t) ** .74;
+    const y = -.091 * Math.cos(Math.PI * t);
+    const x = .108 * r * Math.cos(a);
+    return knot.clone().add(new Vector3(x + .21 * y, y, -(.078 + .011 * Math.cos(4 * a + t)) * r * Math.sin(a) - .32 * x));
+  }, (t, a) => kerchiefUV(.18 + .72 * t, .6 * Math.sin(a + 3 * t)));
   return mesh;
+}
+
+// Rear support patch above the front edge of the shared bench, in bind space.
+export function isSeatContact(x, y, z) {
+  return Math.abs(x) < .075 && Math.abs(y - .48) < .024 && Math.abs(z + .355) < .017;
 }

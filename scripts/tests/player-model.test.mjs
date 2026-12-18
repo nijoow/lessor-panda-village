@@ -81,7 +81,7 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
       assert.deepEqual(copy.times, track.times);
       const visitorStride = /^Repa(Walk|Run)$/.test(clip.name) &&
         /^(?:hips\.(?:position|quaternion)|(?:(?:leg|shin|foot|arm|forearm)[LR]|tail0[123])\.quaternion)$/.test(track.name);
-      const visitorRestingArm = /^Repa(Idle|SitDown|StandUp)$/.test(clip.name) &&
+      const visitorRestingArm = /^Repa(Idle|Wave|Sit|SitDown|StandUp)$/.test(clip.name) &&
         /^(arm|forearm)[LR]\.quaternion$/.test(track.name);
       const visitorBrush = /^Repa(Idle|Jump)$/.test(clip.name) && /^tail0[123]\.quaternion$/.test(track.name);
       const visitorStance = clip.name !== "RepaSit" && /^leg[LR]\.position$/.test(track.name);

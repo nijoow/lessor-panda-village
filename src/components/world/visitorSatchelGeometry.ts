@@ -7,10 +7,10 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 // Chest section of the cross-body strap, just below the kerchief.
 export const visitorChestWebbing = [
-  new Vector3(0.217, 1.015, 0.358), new Vector3(0.116, 0.954, 0.386),
-  new Vector3(0.014, 0.901, 0.395), new Vector3(-0.086, 0.853, 0.389),
-  new Vector3(-0.209, 0.818, 0.359), new Vector3(-0.279, 0.800, 0.333),
-  new Vector3(-0.344, 0.791, 0.292),
+  new Vector3(0.217, 1.015, 0.291), new Vector3(0.116, 0.954, 0.329),
+  new Vector3(0.014, 0.901, 0.347), new Vector3(-0.086, 0.853, 0.346),
+  new Vector3(-0.209, 0.818, 0.319), new Vector3(-0.279, 0.800, 0.286),
+  new Vector3(-0.344, 0.791, 0.245),
 ];
 
 // Model-space positions on the visitor GLB, facing +Z.
@@ -19,14 +19,17 @@ export function buildVisitorSatchelGeometry(compact = false) {
     new Vector3(-0.162, 1.028, -0.418), new Vector3(0.094, 1.067, -0.426),
     new Vector3(0.274, 1.154, -0.368), new Vector3(0.409, 1.216, -0.217),
     new Vector3(0.429, 1.247, -0.033), new Vector3(0.401, 1.219, 0.152),
-    new Vector3(0.332, 1.115, 0.281), ...visitorChestWebbing,
-    new Vector3(-0.47, 0.785, 0.172), new Vector3(-0.544, 0.812, -0.009),
-    new Vector3(-0.466, 0.890, -0.255), new Vector3(-0.296, 0.982, -0.371),
+    new Vector3(0.304, 1.105, 0.222), ...visitorChestWebbing,
+    // Follow the torso into the new underarm, returning behind the ribs.
+    new Vector3(-0.395, 0.799, 0.189), new Vector3(-0.443, 0.809, 0.118),
+    new Vector3(-0.468, 0.822, 0.047), new Vector3(-0.474, 0.831, -0.039),
+    new Vector3(-0.455, 0.853, -0.134), new Vector3(-0.412, 0.882, -0.214),
+    new Vector3(-0.351, 0.908, -0.277), new Vector3(-0.251, 0.962, -0.344),
   ]);
   const bag = new Matrix4().compose(
-    new Vector3(-0.353, 0.886, -0.349),
+    new Vector3(-0.315, 0.895, -0.334),
     new Quaternion().setFromEuler(new Euler(0.31, 0.53, 0.06)),
-    new Vector3(0.82, 0.82, 0.84),
+    new Vector3(0.585, 0.64, 0.68),
   );
   const parts: BufferGeometry[] = [];
   function add(geometry: BufferGeometry, hex: string) {
