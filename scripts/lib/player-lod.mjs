@@ -1,5 +1,4 @@
 import { accessorInfo, assertSkinWeights, readComponent } from "./glb.mjs";
-import { manifest } from "./assets.mjs";
 export const jointNames = (json) =>
   json.skins[0].joints.map((index) => json.nodes[index].name);
 export const triangles = (json) =>
@@ -13,7 +12,7 @@ export const triangles = (json) =>
       ),
     0,
   );
-export function validatePlayerLod(original, document, meshNode = manifest.player.meshNode) {
+export function validatePlayerLod(original, document, meshNode) {
   const { json } = document;
   if (
     !json.nodes.some(

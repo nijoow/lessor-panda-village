@@ -42,8 +42,6 @@ export const Player = ({
   return (
     <group ref={group} position={[arrival.x, 0, arrival.z]} rotation={[0, arrival.ry, 0]}>
       <PandaBody
-        nodes={model.nodes}
-        materials={model.materials}
         scene={model.scene}
         profile={model.profile}
         action={model.getCurrentAction()}

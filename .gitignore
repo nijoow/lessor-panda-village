@@ -61,3 +61,7 @@ supabase/.temp/
 __pycache__/
 *.py[cod]
 /generated_images/
+
+# Locally licensed originals and their provenance, never served by Next.js.
+/assets/player/originals/
+/assets/scenery/originals/

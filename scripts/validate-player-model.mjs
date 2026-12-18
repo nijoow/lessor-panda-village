@@ -8,11 +8,14 @@ import {
   readComponent,
 } from "./lib/glb.mjs";
 import { validatePlayerLod } from "./lib/player-lod.mjs";
-import { manifest, sourcePath, playerPath } from "./lib/assets.mjs";
-import path from "node:path";
+import { manifest, sourcePath, assetPath } from "./lib/assets.mjs";
+import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
+import visitor from "../src/constants/visitorLods.json" with { type: "json" };
+import transfers from "../src/constants/playerTransferFiles.json" with { type: "json" };
 
 const SOURCE_BASE = sourcePath(manifest.player.sources.base);
-const PUBLIC_DIR = path.dirname(playerPath("base"));
+
 
 const fail = (message) => {
   throw new Error(`플레이어 모델 검증 실패: ${message}`);
@@ -120,61 +123,36 @@ const imageView = source.json.bufferViews[image.bufferView];
 if (imageView.byteLength < 300_000)
   fail("소스 텍스처가 과압축되었을 가능성이 큼");
 
-const runtimeBase = parseGlb(path.join(PUBLIC_DIR, "base.glb"));
-const runtimeNames = new Set(
-  (runtimeBase.json.nodes ?? []).map((node) => node.name),
-);
-if (!runtimeBase.json.extensionsUsed?.includes("EXT_meshopt_compression")) {
-  fail("런타임 base.glb에 Meshopt 압축이 없음");
+// Public files must be the active, self-contained visitor and resident rigs.
+const expected = new Set(transfers);
+const lodPaths = new Map();
+for (const [level, url] of Object.entries(visitor)) {
+  const [pathname, version] = url.split("?v=");
+  const file = pathname.replace(/^\/models\/player\//, "");
+  const model = parseGlb(assetPath(pathname));
+  const sha = createHash("sha256").update(model.glb).digest("hex");
+  if (version !== sha.slice(0, 12)) fail(file + " 해시 불일치");
+  lodPaths.set(level, model);
+  expected.add(file);
 }
-const runtimeMeshNode = runtimeBase.json.nodes.find(
-  (node) => node.mesh !== undefined && node.skin !== undefined,
-);
-if (!runtimeMeshNode) fail("런타임 스킨 메시가 없음");
-const runtimePrimitive =
-  runtimeBase.json.meshes[runtimeMeshNode.mesh].primitives[0];
-const runtimeWeights =
-  runtimeBase.json.accessors[runtimePrimitive.attributes.WEIGHTS_0];
-if (runtimeWeights.componentType !== 5123 || !runtimeWeights.normalized) {
-  fail("런타임 가중치가 12비트 이상 정밀도의 정규화 uint16이 아님");
+const near = lodPaths.get("near").json;
+const motion = parseGlb(sourcePath(manifest.player.sources.motion)).json;
+const clips = (model) => model.animations.map(clip => clip.name).sort();
+if (near.animations.length !== 9 || clips(near).join() !== clips(motion).join())
+  fail("방문자 동작과 제작 리그가 다름");
+for (const level of ["medium", "far"])
+  validatePlayerLod(near, lodPaths.get(level), "ClassicVisitorBody");
+
+const folder = assetPath("/models/player");
+const files = readdirSync(folder, { recursive: true }).filter(f => f.endsWith(".glb"));
+if (files.length !== expected.size || files.some(f => !expected.has(f.replaceAll("\\", "/"))))
+  fail("공개 모델과 로딩 목록이 다름");
+for (const file of expected) {
+  const { json } = parseGlb(assetPath("/models/player/" + file));
+  const resources = [...(json.buffers ?? []), ...(json.images ?? [])];
+  if (resources.some(item => item.uri && !item.uri.startsWith("data:")))
+    fail(file + " 외부 파일 참조");
+  if (file.includes("/Atelier") && (json.animations?.length !== 11 || json.skins?.length !== 1))
+    fail(file + " 주민 리그 또는 동작 누락");
 }
-
-const expectedAnimations = new Map([
-  ["idle.glb", ["idle"]],
-  ["walking.glb", ["Armature|walking_man|baselayer"]],
-  ["running.glb", ["Armature|running|baselayer"]],
-  ["sitting.glb", ["sit"]],
-  ["emotes.glb", ["wave", "dance"]],
-]);
-for (const [file, expectedNames] of expectedAnimations) {
-  const clip = parseGlb(path.join(PUBLIC_DIR, file));
-  const names = (clip.json.animations ?? []).map((animation) => animation.name);
-  if (JSON.stringify(names) !== JSON.stringify(expectedNames)) {
-    fail(`${file} 애니메이션 이름 불일치: ${names.join(", ")}`);
-  }
-  for (const animation of clip.json.animations) {
-    const targets = new Set();
-    for (const channel of animation.channels) {
-      const nodeName = clip.json.nodes[channel.target.node]?.name;
-      if (!nodeName || !runtimeNames.has(nodeName))
-        fail(`${file}의 대상 본 ${nodeName}이 base에 없음`);
-      const key = `${nodeName}:${channel.target.path}`;
-      if (targets.has(key)) fail(`${file}에 중복 트랙 ${key}`);
-      targets.add(key);
-    }
-  }
-}
-
-for (const name of ["lodMedium", "lodFar"])
-  validatePlayerLod(runtimeBase.json, parseGlb(playerPath(name)));
-if (
-  !runtimeNames.has(manifest.player.meshNode) ||
-  !runtimeBase.json.materials.some(
-    (material) => material.name === manifest.player.material,
-  )
-)
-  fail("런타임 메시·재질 manifest 계약 불일치");
-
-console.log(
-  `✅ 플레이어 검증 통과: 본 ${skin.joints.length}개, 정점 ${positionsInfo.accessor.count.toLocaleString()}개, 꼬리 강체 정점 ${tailVertices.toLocaleString()}개`,
-);
+console.log(`플레이어 검증 통과 · 방문자 3개, 주민 ${files.length - 3}개, 소스 본 ${skin.joints.length}개`);

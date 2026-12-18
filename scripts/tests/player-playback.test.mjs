@@ -8,7 +8,7 @@ const { PlayerAnimationPlayback } = loadSource(
   { three: THREE },
 );
 const { PLAYER_ANIM } = loadSource("src/constants/playerAnimations.ts");
-const { CURRENT_PLAYER_MODEL } = loadSource("src/domain/player/modelProfile.ts");
+const testClips = Object.fromEntries(Object.values(PLAYER_ANIM).map(name => [name, name]));
 
 function clip(name, from, to, duration = 1) {
   return new THREE.AnimationClip(name, duration, [
@@ -29,7 +29,7 @@ function harness(overrides = {}) {
     clip("sit-down", 1, 5, 0.2),
     clip("stand-up", 5, 1, 0.2),
     clip("jump", 10, 11),
-  ], { ...CURRENT_PLAYER_MODEL, ...overrides });
+  ], { clips: testClips, ...overrides });
   playback.attach(root);
   return { playback, root, bone };
 }

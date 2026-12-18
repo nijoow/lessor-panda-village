@@ -1,7 +1,7 @@
 import type { KeyboardControlsEntry } from "@react-three/drei";
 import { Controls } from "@/domain/player";
 
-/** The game and isolated model review use the same physical key bindings. */
+/** Physical keyboard bindings for the village. */
 export const PLAYER_KEYBOARD_MAP: KeyboardControlsEntry<Controls>[] = [
   { name: Controls.forward, keys: ["ArrowUp", "KeyW"] },
   { name: Controls.backward, keys: ["ArrowDown", "KeyS"] },

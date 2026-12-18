@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
+import { manifest, sourcePath } from "../lib/assets.mjs";
 import { loadSource } from "./helpers/load-source.mjs";
-import { loadPlayerRig, measureBench, measureChestStrap, measureGait, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
+import { loadRigFile, loadPlayerRig, measureBench, measureChestStrap, measureGait, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
 
-const { CURRENT_PLAYER_MODEL: current, resolveModelClip } = loadSource("src/domain/player/modelProfile.ts");
+const { ACTIVE_PLAYER_MODEL: current, resolveModelClip } = loadSource("src/domain/player/modelProfile.ts");
 const { PLAYER_ANIM } = loadSource("src/constants/playerAnimations.ts");
 
-test("default keeps the existing rig and all six game animation mappings", () => {
-  assert.equal(current.renderer, "legacy");
-  assert.equal(current.urls[0], "/models/player/base.glb");
-  assert.equal(current.scale, 0.01);
+test("the default visitor maps all six game actions to clips in its own rig", async () => {
+  assert.equal(current.id, "classic-visitor");
+  assert.equal(current.scale, 1);
+  assert.equal(current.urls.length, 1);
+  const { animations } = await loadPlayerRig(current.urls[0]);
+  const names = new Set(animations.map(clip => clip.name));
   for (const action of Object.values(PLAYER_ANIM)) {
-    assert.equal(resolveModelClip(current, action), action);
+    assert.ok(names.has(resolveModelClip(current, action)), action);
   }
 });
 
@@ -56,7 +59,7 @@ test("only the visiting player's Wave stays grounded through both crossfades wit
       }
     }
   }
-  assert.deepEqual(rawRoot.values, original, "the cached preview source keeps the authored root curve");
+  assert.deepEqual(rawRoot.values, original, "the cached visitor rig keeps the authored root curve");
 });
 
 test("the classic visitor keeps its native actions and a grounded articulated gait and clears the shared bench", async () => {
@@ -65,7 +68,7 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
   const url = ACTIVE_PLAYER_MODEL.urls[0];
   assert.equal(url.split("?")[0], "/models/player/visitor-classic.glb");
   const [visitor, source, repa] = await Promise.all([
-    loadPlayerRig(url), loadPlayerRig("/models/player/repa-quality.glb"), loadPlayerRig(ATELIER_RESIDENT_MODELS.repa.hero.urls[0]),
+    loadPlayerRig(url), loadRigFile(sourcePath(manifest.player.sources.motion)), loadPlayerRig(ATELIER_RESIDENT_MODELS.repa.hero.urls[0]),
   ]);
   const clips = new Map(visitor.animations.map(clip => [clip.name, clip]));
   assert.equal(clips.size, source.animations.length);

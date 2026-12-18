@@ -1,20 +1,17 @@
-import assets from '@/constants/assets.json';
 import visitorLods from '@/constants/visitorLods.json';
 import locomotion from '@/constants/playerLocomotion.json';
 import { PLAYER_ANIM, type PlayerAnimType } from '@/constants/playerAnimations';
 
 export interface PlayerModelProfile {
-  id: 'current' | 'classic-visitor' | 'atelier-resident';
+  id: 'classic-visitor' | 'atelier-resident';
   residentWalkPhase?: number;
   timescales?: Partial<Record<PlayerAnimType, number>>;
-  renderer: 'legacy' | 'scene';
   urls: string[];
   remoteLods?: { meshName: string; medium: string; far: string };
   clips: Partial<Record<PlayerAnimType, string>>;
   scale: number;
   groundOffset: number;
   sittingOffset: number;
-  centered?: boolean;
   speeds?: { walk: number; run: number };
   stepLengths?: { walk: number; run: number };
   airborneClip?: string;
@@ -24,31 +21,12 @@ export interface PlayerModelProfile {
   phaseMatchedLocomotion?: boolean;
 }
 
-export const CURRENT_PLAYER_MODEL: PlayerModelProfile = {
-  id: 'current',
-  renderer: 'legacy',
-  urls: [
-    assets.player.urls.base,
-    assets.player.urls.idle,
-    assets.player.urls.walking,
-    assets.player.urls.running,
-    assets.player.urls.sitting,
-    assets.player.urls.emotes,
-  ],
-  clips: Object.fromEntries(Object.values(PLAYER_ANIM).map((name) => [name, name])),
-  scale: assets.player.scale,
-  groundOffset: 0,
-  sittingOffset: 0,
-};
-
 export const resolveModelClip = (profile: PlayerModelProfile, action: PlayerAnimType) => {
   return profile.clips[action] ?? null;
 };
 
 // Shared authored animation contract. Visitors and residents supply their own assets.
 const AUTHORED_PLAYER_MOTION: Omit<PlayerModelProfile, "id" | "urls"> = {
-  renderer: 'scene',
-  centered: true,
   scale: 1,
   groundOffset: 0,
   sittingOffset: 0,

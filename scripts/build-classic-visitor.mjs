@@ -17,7 +17,7 @@ import { buildClassicHead, cleanNapeUVs, readClassicScan } from "./visitor/class
 const fromCli = createRequire(import.meta.resolve("@gltf-transform/cli"));
 const { MeshoptSimplifier } = fromCli("meshoptimizer");
 const hindPawSetback = 0.32;
-const rig = readGlb(assetPath("/models/player/repa-quality.glb"));
+const rig = readGlb(sourcePath(manifest.player.sources.motion));
 const { json, bin } = rig,
   mesh = json.meshes[0],
   primitive = mesh.primitives[0];
