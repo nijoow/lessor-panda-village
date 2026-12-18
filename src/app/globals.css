@@ -604,7 +604,13 @@ body { font-family: var(--village-body-font); }
   font-size: 12.5px; color: #ebf2e6; pointer-events: auto;
 }
 .minimap-guide-toggle[aria-expanded="true"] { border-radius: 0; }
-.minimap-guide-list { border-top: 1px solid var(--glass-rule); }
+.minimap-guide-list {
+  border-top: 1px solid var(--glass-rule);
+  pointer-events: auto;
+}
+@media (min-width: 741px) {
+  .minimap-guide-list { max-height: max(44px, calc(100dvh - 285px)); overflow-y: auto; overscroll-behavior: contain; }
+}
 .minimap-link {
   display: flex; align-items: center; gap: 7px; width: 100%; min-height: 32px;
   padding: 0 10px; text-align: left; font-size: 12.5px; pointer-events: auto;

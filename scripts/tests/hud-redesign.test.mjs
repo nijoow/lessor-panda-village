@@ -86,7 +86,7 @@ test("Minimap renders direct clickable pins and a collapsed-by-default 길 안�
   const links = nodes.filter((el) => el.props.className === "minimap-link");
   assert.deepEqual(
     links.map((l) => textOf(l)),
-    ["꽃잎 배 나루", "저녁 나루", "방명록 게시판"],
+    ["꽃잎 배 나루", "저녁 나루", "방명록 게시판", "강가 벤치", "작은 작업실", "대숲 고개", "처마 바람종"],
   );
   moves.length = 0;
   links[1].props.onClick();

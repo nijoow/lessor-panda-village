@@ -16,6 +16,9 @@ import {
 } from "@/constants/world";
 import { PETAL_LANDING_CENTER } from "@/constants/world/petalLanding";
 import { VILLAGE_QUAY } from "@/constants/world/marsh";
+import { WORKSHOP_YARD } from "@/constants/world/workshop";
+import { WIND_CHIME } from "@/constants/world/village";
+import { RIVER_BENCH } from "@/constants/world/riverWalk";
 import { WIND_SUMMIT } from "@/constants/world/windPass";
 import { VillageGlyph } from "./VillageGlyph";
 import { worldFrameState } from "@/runtime/worldFrameState";
@@ -94,6 +97,15 @@ const buildDestinations = (): MinimapDestination[] => {
 };
 
 const MINIMAP_DESTINATIONS = buildDestinations();
+
+// Keep the compact map legible. Additional walks start from the list only.
+const GUIDE_DESTINATIONS = [
+  ...MINIMAP_DESTINATIONS,
+  { id: "bench", label: "강가 벤치", color: "#efc39a", targetX: RIVER_BENCH.x, targetZ: RIVER_BENCH.z - 1.6 },
+  { id: "workshop", label: "작은 작업실", color: "#e9a088", targetX: WORKSHOP_YARD.x, targetZ: WORKSHOP_YARD.z },
+  { id: "summit", label: "대숲 고개", color: "#acd499", targetX: WIND_SUMMIT.x, targetZ: WIND_SUMMIT.z },
+  { id: "chime", label: "처마 바람종", color: "#a2d8da", targetX: WIND_CHIME.x, targetZ: WIND_CHIME.z + 1.8 },
+];
 
 // 존 데이터에서 정적 배경을 오프스크린 캔버스에 1회 렌더
 const drawBackground = () => {
@@ -273,6 +285,13 @@ export const Minimap = () => {
   const backgroundRef = useRef<HTMLCanvasElement | null>(null);
   const requestMove = useMoveTargetStore((state) => state.requestMove);
 
+  function walkTo(x: number, z: number) {
+    requestMove(x, z);
+    setGuideOpen(false);
+    if (window.matchMedia("(max-width: 740px)").matches) setOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  }
+
   useEffect(() => {
     if (!open) return;
     const dismissForTools = (event: Event) => {
@@ -297,11 +316,14 @@ export const Minimap = () => {
     const playerPos = worldFrameState.player;
     let raf = 0;
     let lastFrame = -Infinity;
+    let x = NaN, z = NaN, ry = NaN;
 
     const render = (time: number) => {
       raf = requestAnimationFrame(render);
       if (time - lastFrame < 100) return;
       lastFrame = time;
+      if (playerPos.x === x && playerPos.z === z && playerPos.ry === ry) return;
+      ({ x, z, ry } = playerPos);
       ctx.clearRect(0, 0, MAP_W, MAP_H);
       ctx.drawImage(bg, 0, 0);
       // 플레이어 방향 화살표
@@ -372,7 +394,7 @@ export const Minimap = () => {
                 transform: `translate(calc(-50% + ${dest.offsetX}px), calc(-50% + ${dest.offsetY}px))`,
               }}
               aria-label={dest.ariaLabel}
-              onClick={() => requestMove(dest.targetX, dest.targetZ)}
+              onClick={() => walkTo(dest.targetX, dest.targetZ)}
             >
               <span
                 className="minimap-pin-dot"
@@ -396,16 +418,13 @@ export const Minimap = () => {
           <span aria-hidden="true">{guideOpen ? "−" : "+"}</span>
         </button>
         <div id="minimap-guide-list" className="minimap-guide-list" hidden={!guideOpen}>
-          {MINIMAP_DESTINATIONS.map((dest) => (
+          {GUIDE_DESTINATIONS.map((dest) => (
             <button
               key={dest.id}
               type="button"
               className="minimap-link"
-              aria-label={dest.ariaLabel}
-              onClick={() => {
-                requestMove(dest.targetX, dest.targetZ);
-                setGuideOpen(false);
-              }}
+              aria-label={`길 안내 · ${dest.label}`}
+              onClick={() => walkTo(dest.targetX, dest.targetZ)}
             >
               <span
                 className="minimap-dot"

@@ -61,7 +61,8 @@ export const VillageGuide = ({ onClose, onBack, panelRef }: VillageGuideProps) =
       <ul className="guide-activities">
         <li><VillageGlyph name="boat" />나루에서 꽃잎 배를 건너편 바구니로 띄우기</li>
         <li><VillageGlyph name="wave" />레파·레미 곁에서 손 흔들기</li>
-        <li><VillageGlyph name="map" />벤치에 앉기 · 게시판에 쪽지 남기기</li>
+        <li><VillageGlyph name="map" />지도에서 길 안내를 열고 목적지까지 걷기</li>
+        <li><VillageGlyph name="map" />강가 벤치에서 사진 찍기 · 게시판에 쪽지 남기기</li>
         <li><VillageGlyph name="bag" />대나무 모으기 · 산책 기념품 찾기</li>
       </ul>
     </section>
