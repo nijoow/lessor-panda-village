@@ -7,13 +7,12 @@ import { encodeGlb, readGlb } from "../lib/glb.mjs";
 import { loadSource } from "./helpers/load-source.mjs";
 
 const { PlayerAnimationPlayback } = loadSource("src/lib/player/PlayerAnimationPlayback.ts", { three: THREE });
-const { STRIDE_V92_REPA_MODEL, STRIDE_V92_REMI_MODEL } = loadSource("src/lib/player/canonModelProfiles.ts");
+const { ATELIER_RESIDENT_MODELS } = loadSource("src/lib/player/atelierModelProfiles.ts");
 const { residentAt, residentScene } = loadSource("src/domain/residents.ts");
 const { PLAYER_ANIM } = loadSource("src/constants/playerAnimations.ts");
 
 async function loadRig(id, handheld) {
-  const name = id === "remi" ? "Remi" : "Repa";
-  const path = "public/models/player/canon-stride-v9.2/" + (handheld ? "distance/" : "") + name + ".glb";
+  const path = "public" + ATELIER_RESIDENT_MODELS[id][handheld ? "compact" : "hero"].urls[0].split("?")[0];
   const { json, bin } = readGlb(path);
   // Keep the shipped skeleton, geometry, weights, and animation tracks; the Node mixer needs no GPU textures.
   delete json.images;
@@ -25,7 +24,7 @@ async function loadRig(id, handheld) {
 }
 
 function viewer(id, gltf, interval = 0) {
-  const profile = id === "remi" ? STRIDE_V92_REMI_MODEL : STRIDE_V92_REPA_MODEL;
+  const profile = ATELIER_RESIDENT_MODELS[id].hero;
   const root = clone(gltf.scene);
   const bones = new Map();
   root.traverse(node => { if (node.isBone) bones.set(node.name, node); });

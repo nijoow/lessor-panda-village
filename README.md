@@ -44,3 +44,10 @@ pnpm dev
 - `pnpm lint`, `pnpm test:client`, `pnpm build`로 코드와 빌드를 검증한다.
 - `pnpm test:world-db`는 격리 DB에서 권한을 검사한다. `pnpm world:verify`는 실제 계정을 생성하므로 테스트용 Supabase 프로젝트에서 실행한다.
 - `pnpm visitor:rebuild`는 방문객의 원본 리그에서 근거리·중거리·원거리 모델을 다시 만든다. `pnpm scenery:optimize`는 경관 모델을 생성하고 검증한다.
+
+### 레파·레미 주민 모델
+
+- Blender 원본: `assets/player/source/canon-stride-v9.4/Atelier*.blend`
+- 게임 GLB: `public/models/player/canon-stride-v9.4/`. 모바일은 `distance/`의 경량본을 사용한다.
+- 재출력: `scripts/canon-player/export_atelier.py`의 사용법을 따라 새 파일로 출력하고, 교체 시 `atelierModelProfiles.ts`의 해시도 갱신한다.
+- 방문자 조작 모델은 주민과 별도로 관리한다.

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { loadSource } from "./helpers/load-source.mjs";
 import { loadPlayerRig, measureBench, measureChestStrap, measureGait, weightedFeet, soleHeights } from "./helpers/player-contacts.mjs";
 
-const { CURRENT_PLAYER_MODEL: current, NEUTRAL_REVIEW_MODEL: candidate, resolveModelClip, modelBodyOffset } = loadSource("src/domain/player/modelProfile.ts");
+const { CURRENT_PLAYER_MODEL: current, resolveModelClip } = loadSource("src/domain/player/modelProfile.ts");
 const { PLAYER_ANIM } = loadSource("src/constants/playerAnimations.ts");
 
 test("default keeps the existing rig and all six game animation mappings", () => {
@@ -13,59 +13,13 @@ test("default keeps the existing rig and all six game animation mappings", () =>
   assert.equal(current.scale, 0.01);
   for (const action of Object.values(PLAYER_ANIM)) {
     assert.equal(resolveModelClip(current, action), action);
-    assert.equal(modelBodyOffset(current, action), 0);
   }
-});
-
-test("candidate only maps its own idle; legacy motion is explicitly unsupported", () => {
-  assert.equal(resolveModelClip(candidate, PLAYER_ANIM.IDLE), "RepaSoftIdle");
-  for (const action of Object.values(PLAYER_ANIM).filter(x => x !== PLAYER_ANIM.IDLE)) {
-    assert.equal(resolveModelClip(candidate, action), null);
-  }
-  assert.equal(candidate.urls.length, 1);
-  assert.equal(candidate.urls[0], "/api/local-player-review");
-});
-
-test("grounding uses world units and sitting adjustment cannot change standing scale or offset", () => {
-  const restMinY = -0.4086564779281616;
-  assert.ok(Math.abs(restMinY * candidate.scale + modelBodyOffset(candidate, PLAYER_ANIM.IDLE)) < 1e-10);
-  assert.ok(Math.abs(0.8052492141723633 * candidate.scale - 2.7130698335531633) < 1e-10);
-  assert.equal(modelBodyOffset(candidate, PLAYER_ANIM.WALK, 0.5), candidate.groundOffset);
-  assert.equal(modelBodyOffset(candidate, PLAYER_ANIM.SIT, 0.5), candidate.groundOffset + 0.5);
-});
-
-test("switching from candidate idle to unsupported motion stops playback and can resume idle", () => {
-  const effects = [], frames = [], requestedUrls = [];
-  const scene = new THREE.Group();
-  const bone = new THREE.Bone(); bone.name = "hips"; scene.add(bone);
-  const clip = new THREE.AnimationClip("RepaSoftIdle", 1, [new THREE.NumberKeyframeTrack("hips.position[y]", [0, 1], [0, 1])]);
-  const { usePandaModel } = loadSource("src/components/world/PandaModel.tsx", {
-    react: { useRef: current => ({ current }), useMemo: fn => fn(), useCallback: fn => fn, useEffect: fn => effects.push(fn) },
-    "@react-three/fiber": { useFrame: fn => frames.push(fn), useGraph: () => ({ nodes: {}, materials: {} }) },
-    "@react-three/drei": { useGLTF: Object.assign(urls => { requestedUrls.push(urls); return [{ scene, animations: [clip] }]; }, { preload() {} }) },
-    "@/components/world/ChatBubble": { ChatBubble: () => null },
-  });
-  const root = new THREE.Group();
-  const model = usePandaModel({ current: root }, false, candidate);
-  root.add(model.scene);
-  effects.forEach(fn => fn());
-  model.playAction(PLAYER_ANIM.IDLE);
-  frames.forEach(fn => fn({}, 0.1));
-  assert.equal(model.getPlaybackAction(), PLAYER_ANIM.IDLE);
-  assert.ok(model.scene.getObjectByName("hips").position.y > 0);
-  model.playAction(PLAYER_ANIM.SIT);
-  assert.equal(model.getPlaybackAction(), null);
-  assert.equal(model.scene.getObjectByName("hips").position.y, 0);
-  model.playAction(PLAYER_ANIM.IDLE);
-  assert.equal(model.getPlaybackAction(), PLAYER_ANIM.IDLE);
-  assert.equal(scene.getObjectByName("hips").position.y, 0, "original scene stays unchanged");
-  assert.equal(requestedUrls[0][0], "/api/local-player-review");
 });
 
 test("only the visiting player's Wave stays grounded through both crossfades without editing the loaded GLB", async () => {
-  const { ACTIVE_PLAYER_MODEL, QUALITY_REVIEW_MODEL } = loadSource("src/domain/player/modelProfile.ts");
-  const { STRIDE_V92_REPA_MODEL, STRIDE_V92_REMI_MODEL } = loadSource("src/lib/player/canonModelProfiles.ts");
-  for (const profile of [QUALITY_REVIEW_MODEL, STRIDE_V92_REPA_MODEL, STRIDE_V92_REMI_MODEL])
+  const { ACTIVE_PLAYER_MODEL } = loadSource("src/domain/player/modelProfile.ts");
+  const { ATELIER_RESIDENT_MODELS } = loadSource("src/lib/player/atelierModelProfiles.ts");
+  for (const profile of [ATELIER_RESIDENT_MODELS.repa.hero, ATELIER_RESIDENT_MODELS.remi.hero])
     assert.equal(profile.waveRootOffset, undefined);
   const loaded = await loadPlayerRig(ACTIVE_PLAYER_MODEL.urls[0]);
   const wave = loaded.animations.find(clip => clip.name === "RepaWave");
@@ -106,12 +60,12 @@ test("only the visiting player's Wave stays grounded through both crossfades wit
 });
 
 test("the classic visitor keeps its native actions and a grounded articulated gait and clears the shared bench", async () => {
-  const { ACTIVE_PLAYER_MODEL, QUALITY_REVIEW_MODEL } = loadSource("src/domain/player/modelProfile.ts");
-  const { STRIDE_V92_REPA_MODEL } = loadSource("src/lib/player/canonModelProfiles.ts");
+  const { ACTIVE_PLAYER_MODEL } = loadSource("src/domain/player/modelProfile.ts");
+  const { ATELIER_RESIDENT_MODELS } = loadSource("src/lib/player/atelierModelProfiles.ts");
   const url = ACTIVE_PLAYER_MODEL.urls[0];
   assert.equal(url.split("?")[0], "/models/player/visitor-classic.glb");
   const [visitor, source, repa] = await Promise.all([
-    loadPlayerRig(url), loadPlayerRig(QUALITY_REVIEW_MODEL.urls[0]), loadPlayerRig(STRIDE_V92_REPA_MODEL.urls[0]),
+    loadPlayerRig(url), loadPlayerRig("/models/player/repa-quality.glb"), loadPlayerRig(ATELIER_RESIDENT_MODELS.repa.hero.urls[0]),
   ]);
   const clips = new Map(visitor.animations.map(clip => [clip.name, clip]));
   assert.equal(clips.size, source.animations.length);

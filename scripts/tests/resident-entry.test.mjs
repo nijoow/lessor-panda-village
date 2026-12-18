@@ -41,8 +41,8 @@ test("the gate remains usable with a pending resident and requests only the arri
 
   assert.match(render(false), /ground-ready.*visitor-ready/);
   assert.equal(requested.length, 1);
-  assert.match(requested[0], /v9\.2\/Repa\.glb/);
-  assert.match(render(true), /v9\.2\/Remi\.glb/);
+  assert.match(requested[0], /v9\.4\/AtelierRepa\.glb/);
+  assert.match(render(true), /v9\.4\/AtelierRemi\.glb/);
   assert.equal(requested.length, 2);
   assert.ok(requested.every(url => !url.includes("/distance/")));
 
@@ -52,8 +52,8 @@ test("the gate remains usable with a pending resident and requests only the arri
   slowResident = "Remi";
   assert.match(render(false), /ground-ready.*visitor-ready/);
   assert.equal(requested.length, 1);
-  assert.match(requested[0], /distance\/Remi\.glb/);
-  assert.match(render(true), /distance\/Repa\.glb/);
+  assert.match(requested[0], /distance\/AtelierRemi\.glb/);
+  assert.match(render(true), /distance\/AtelierRepa\.glb/);
   assert.equal(requested.length, 2);
   assert.ok(requested.every(url => url.includes("/distance/")));
 });

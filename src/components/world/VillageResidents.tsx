@@ -10,7 +10,7 @@ import { RIVER_BENCH, RIVER_GATE } from "@/constants/world/riverWalk";
 import { PLAYER_ANIM } from "@/constants/playerAnimations";
 import { nearestResident, residentAt, residentScene, type Greeting } from "@/domain/residents";
 import { FINDS } from "@/domain/souvenirs";
-import { STRIDE_V92_REMI_MODEL, STRIDE_V92_REPA_MODEL } from "@/lib/player/canonModelProfiles";
+import { ATELIER_RESIDENT_MODELS } from "@/lib/player/atelierModelProfiles";
 import type { PlayerModelProfile } from "@/domain/player/modelProfile";
 import { GRAPHICS_PRESETS } from "@/constants/rendering";
 import { useGraphicsStore } from "@/stores/graphicsStore";
@@ -19,12 +19,6 @@ import { syncVillageClock, villageNow } from "@/runtime/villageClock";
 import { worldFrameState } from "@/runtime/worldFrameState";
 import { useSouvenirs } from "@/stores/souvenirStore";
 import { PandaBody, usePandaModel } from "./PandaModel";
-
-const profiles = { repa: STRIDE_V92_REPA_MODEL, remi: STRIDE_V92_REMI_MODEL };
-const handheldProfiles = {
-  repa: { ...profiles.repa, urls: ["/models/player/canon-stride-v9.2/distance/Repa.glb"] },
-  remi: { ...profiles.remi, urls: ["/models/player/canon-stride-v9.2/distance/Remi.glb"] },
-};
 
 function Resident({ id, profile }: { id: ResidentId; profile: PlayerModelProfile }) {
   const group = useRef<Group>(null!);
@@ -79,11 +73,11 @@ function ResidentModels({ entryReady }: { entryReady: boolean }) {
   const getThree = useThree(state => state.get);
   const [arrival] = useState(() => {
     const handheld = getThree().size.width <= 740 || window.matchMedia?.("(pointer: coarse)").matches;
-    const models = handheld ? handheldProfiles : profiles;
+    const tier = handheld ? "compact" : "hero";
     const now = villageNow();
     return RESIDENT_IDS.map(id => {
       const { x, z } = residentAt(id, now);
-      return { id, profile: models[id], distance: Math.hypot(x - RIVER_GATE.x, z - RIVER_GATE.z) };
+      return { id, profile: ATELIER_RESIDENT_MODELS[id][tier], distance: Math.hypot(x - RIVER_GATE.x, z - RIVER_GATE.z) };
     }).sort((a, b) => a.distance - b.distance);
   });
   return arrival.map(({ id, profile }, index) => (index === 0 || entryReady) && (

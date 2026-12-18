@@ -3,7 +3,7 @@ import playerTransferFiles from "@/constants/playerTransferFiles.json";
 import { playerTransferEncoding } from "@/lib/player/transferEncoding";
 
 export const config = {
-  matcher: ["/models/player/visitor-classic.glb", "/models/player/canon-stride-v9.2/:path*"],
+  matcher: ["/models/player/visitor-classic.glb", "/models/player/canon-stride-v9.4/:path*"],
 };
 
 export function proxy(request: NextRequest) {

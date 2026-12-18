@@ -19,7 +19,7 @@ import {
   type PlayerModelProfile,
 } from "@/domain/player/modelProfile";
 import { PLAYER_ANIM, type PlayerAnimType } from "@/constants/playerAnimations";
-import { ReviewCandidateBody } from "./ReviewCandidateBody";
+import { ResidentRigBody } from "./ResidentRigBody";
 
 /**
  * 판다 모델 공용 훅 (Player / RemotePlayer 공유)
@@ -223,11 +223,10 @@ export const PandaBody = ({
   if (profile?.renderer === 'scene' && scene) {
     return (
       <group position={profile.centered ? [0, 0, 0] : [0.15 * profile.scale, 0, -0.035 * profile.scale]}>
-        <ReviewCandidateBody
+        <ResidentRigBody
           scene={scene}
           profile={profile}
           action={action}
-          sittingAdjustment={0}
           castShadow={castShadow}
         />
         {fakeShadow && (
