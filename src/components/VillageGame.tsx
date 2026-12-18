@@ -88,7 +88,7 @@ const GuestbookPanel = dynamic(
   { ssr: false },
 );
 
-export default function VillageGame({ remiEntry = false }: { remiEntry?: boolean } = {}) {
+export default function VillageGame() {
   const isNight = useDayNightCycle();
 
   useViewportHeight();
@@ -96,17 +96,16 @@ export default function VillageGame({ remiEntry = false }: { remiEntry?: boolean
 
   return (
     <KeyboardControls map={PLAYER_KEYBOARD_MAP}>
-      <HomeContent remiEntry={remiEntry} isNight={isNight} />
+      <HomeContent isNight={isNight} />
     </KeyboardControls>
   );
 }
 
 interface HomeContentProps {
-  remiEntry: boolean;
   isNight: boolean;
 }
 
-const HomeContent = ({ isNight, remiEntry }: HomeContentProps) => {
+const HomeContent = ({ isNight }: HomeContentProps) => {
   const place = usePlaceStore(s => s.placeId);
   const sailing = usePlaceStore(s => s.sailing);
   const photoView = usePhotoStore(s => s.view);
@@ -185,7 +184,6 @@ const HomeContent = ({ isNight, remiEntry }: HomeContentProps) => {
       <AnimatePresence>
         {!entryComplete && !sceneUnavailable && (
           <NicknameOverlay
-            remiEntry={remiEntry}
             loading={worldSession && <LoadingScreen progress={progress} onComplete={finishEntry} />}
             initialNickname={savedNickname}
             isSubmitting={isEntering}

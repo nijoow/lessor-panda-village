@@ -14,7 +14,6 @@ interface Props {
   isSubmitting?: boolean;
   error?: string | null;
   loading?: ReactNode;
-  remiEntry?: boolean;
 }
 
 export const NicknameOverlay = ({
@@ -23,7 +22,6 @@ export const NicknameOverlay = ({
   isSubmitting = false,
   error,
   loading,
-  remiEntry = false,
 }: Props) => {
   const [draft, setNickname] = useState<string | null>(null);
   const [firstSuggestion, setFirstSuggestion] = useState("");
@@ -49,16 +47,6 @@ export const NicknameOverlay = ({
     suggestions.current ??= createNicknameSuggestions();
     setNickname(suggestions.current(nickname));
   };
-
-  const count = <span aria-hidden="true">{textLength(nickname)} / {MAX_NICKNAME_LENGTH}</span>;
-  const suggest = (
-    <button type="button" className="entry-suggest" aria-label="이름 추천" onClick={suggestNickname} disabled={isSubmitting}>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5" />
-      </svg>
-      <span>{remiEntry ? "이름 추천" : "추천"}</span>
-    </button>
-  );
 
   return (
     <motion.div
@@ -91,13 +79,8 @@ export const NicknameOverlay = ({
               loading="eager"
             />
           </div>
-          <div className={remiEntry ? "entry-form entry-remi" : "entry-form"}>
-            <h1 id="entry-title" className="village-wordmark">
-              {remiEntry ? (
-                <Image src="/images/village/title-remi.webp" alt={VILLAGE_NAME}
-                  width={1194} height={211} loading="eager" unoptimized />
-              ) : VILLAGE_NAME}
-            </h1>
+          <div className="entry-form">
+            <h1 id="entry-title" className="village-wordmark">{VILLAGE_NAME}</h1>
             <form
               aria-labelledby="entry-title"
               aria-busy={isSubmitting}
@@ -116,7 +99,7 @@ export const NicknameOverlay = ({
             >
               <div className="entry-label-row">
                 <label htmlFor="village-nickname">닉네임</label>
-                {remiEntry ? suggest : count}
+                <span aria-hidden="true">{textLength(nickname)} / {MAX_NICKNAME_LENGTH}</span>
               </div>
               <div className="entry-input-row">
                 <input
@@ -135,7 +118,12 @@ export const NicknameOverlay = ({
                   aria-describedby={error ? "nickname-limit village-entry-error" : "nickname-limit"}
                 />
                 <span id="nickname-limit" className="sr-only">최대 {MAX_NICKNAME_LENGTH}자</span>
-                {remiEntry ? count : suggest}
+                <button type="button" className="entry-suggest" aria-label="이름 추천" onClick={suggestNickname} disabled={isSubmitting}>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5" />
+                  </svg>
+                  <span>추천</span>
+                </button>
               </div>
               {error && <p id="village-entry-error" role="alert">{error}</p>}
               <button type="submit" className="entry-submit" disabled={!canEnter}>
