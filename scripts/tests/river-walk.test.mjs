@@ -207,3 +207,16 @@ test("one ground tap can reach the eave chime from the wind pass summit", () => 
   const route = findPath(WIND_SUMMIT, approach);
   assert.deepEqual(route.at(-1), approach);
 });
+
+test("arrival sight lines stay clear of stone lanterns in both camera layouts", () => {
+  const { ARRIVAL_VIEWS } = loadSource("src/constants/world/riverWalk.ts");
+  for (const { position: [dx, , dz] } of Object.values(ARRIVAL_VIEWS)) {
+    for (const lamp of world.LANTERNS) {
+      const x = lamp.x - RIVER_GATE.x, z = lamp.z - RIVER_GATE.z;
+      const t = (x * dx + z * dz) / (dx * dx + dz * dz);
+      if (t <= 0 || t >= 1) continue;
+      const clearance = Math.hypot(x - t * dx, z - t * dz);
+      assert.ok(clearance > lamp.radius + (1 - t) * 0.95, "lamp overlaps the visitor");
+    }
+  }
+});

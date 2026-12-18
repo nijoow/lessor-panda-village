@@ -277,6 +277,7 @@ body { font-family: var(--village-body-font); }
 }
 @media (max-width: 700px) and (max-height: 720px) and (orientation: portrait) {
   .entry-riverbank { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .entry-cast { bottom: max(41.3%, calc(240px + max(12px, env(safe-area-inset-bottom)))); }
   .entry-form { padding: 18px 21px; }
   .entry-form .village-wordmark { margin-bottom: 8px; font-size: 35px; }
   .entry-input-row, .entry-input-row input { min-height: 48px; }

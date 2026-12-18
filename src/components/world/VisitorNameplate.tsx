@@ -106,7 +106,8 @@ export function VisitorNameplate({ id, nickname }: { id: string; nickname: strin
   });
 
   if (!badge || !nickname) return null;
-  return <sprite ref={sprite}>
+  // Draw after transparent water and foam, still depth-tested against solid scenery.
+  return <sprite ref={sprite} renderOrder={4}>
     <spriteMaterial map={badge.texture} sizeAttenuation={false} depthWrite={false} transparent toneMapped={false} />
   </sprite>;
 }

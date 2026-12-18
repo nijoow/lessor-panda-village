@@ -50,6 +50,7 @@ test("the rendered sprite retains its projected size and disappears with its vis
   await new Promise(resolve => setImmediate(resolve));
   const tree = render(), sprite = new THREE.Sprite();
   tree.props.ref.current = sprite;
+  assert.ok(tree.props.renderOrder > 3, "draw after the river surface and wake");
   assert.equal(tree.props.children.props.sizeAttenuation, false);
   const texture = tree.props.children.props.map;
   assert.equal(texture.image.width, badge.width * 3);

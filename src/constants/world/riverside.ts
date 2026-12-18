@@ -75,7 +75,7 @@ export const RIVERSIDE: ZoneLayout = {
   ],
 
   lanterns: [
-    { x: -19, z: 28, radius: 0.6 },
+    { x: -19, z: 26, radius: 0.6 },
     { x: -29, z: 30.5, radius: 0.6 },
     { x: -38.5, z: 26, radius: 0.6 },
   ],
