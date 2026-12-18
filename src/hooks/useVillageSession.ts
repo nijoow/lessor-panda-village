@@ -25,5 +25,5 @@ export function useVillageSession() {
     if (!authenticated) void reconnect();
     else setRetryKey((key) => key + 1);
   }, [authenticated, reconnect]);
-  return { ...world, ...multiplayer, capabilities, reconnectWorld };
+  return { ...world, ...multiplayer, capabilities, reconnectWorld: world.canReconnect ? reconnectWorld : undefined };
 }

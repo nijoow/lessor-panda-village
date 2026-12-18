@@ -9,6 +9,8 @@ import { readChimeCache } from "@/lib/windChime";
 import { useWindChimeStore } from "@/stores/windChimeStore";
 import { createUuid } from "@/utils/uuid";
 
+// Enable shared leaves only after the target database has the table and RLS.
+const sharedChimes = process.env.NEXT_PUBLIC_WIND_CHIME_SHARING === "true";
 const leafColumns = "id,leaf_id,created_at";
 const button = "min-h-[44px] min-w-[44px] rounded-xl px-3 font-semibold";
 
@@ -25,7 +27,7 @@ export function WindChimePanel({ authenticated }: { authenticated: boolean }) {
   useEffect(() => { merge(readChimeCache()); }, [merge]);
   useEffect(() => {
     const client = supabase;
-    if (!client) return;
+    if (!sharedChimes || !client) return;
     const controller = new AbortController();
     async function refresh(client: NonNullable<typeof supabase>) {
       const result = await client.from("wind_chime_leaves").select(leafColumns)
@@ -51,7 +53,7 @@ export function WindChimePanel({ authenticated }: { authenticated: boolean }) {
     ring();
     const label = LEAVES[selected].name;
     setMessage(label + " 장식을 이 기기에 달았어.");
-    if (!supabase || !authenticated) return;
+    if (!sharedChimes || !supabase || !authenticated) return;
     setSaving(true);
     try {
       const { data } = await supabase.from("wind_chime_leaves")
