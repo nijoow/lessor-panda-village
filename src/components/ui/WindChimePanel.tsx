@@ -56,12 +56,14 @@ export function WindChimePanel({ authenticated }: { authenticated: boolean }) {
     if (!sharedChimes || !supabase || !authenticated) return;
     setSaving(true);
     try {
-      const { data } = await supabase.from("wind_chime_leaves")
+      const { data, error } = await supabase.from("wind_chime_leaves")
         .insert({ id, leaf_id: selected }).select(leafColumns).single();
-      if (data) {
-        merge([{ id, leaf: selected, time: Date.parse(data.created_at) }]);
-        setMessage(label + " 장식을 마을에 달았어.");
+      if (error || !data) {
+        setMessage(label + " 장식을 이 기기에만 달았어. 마을에 저장하지 못했어.");
+        return;
       }
+      merge([{ id, leaf: selected, time: Date.parse(data.created_at) }]);
+      setMessage(label + " 장식을 마을에 달았어.");
     } catch {
       setMessage(label + " 장식을 이 기기에 달았어. 마을 연결을 확인해 줘.");
     } finally {

@@ -52,7 +52,7 @@ NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= pnpm dev --hostname 127
 ```
 
 - 온라인 플레이에는 `.env.local`의 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`(publishable key)와 Supabase 익명 로그인이 필요하다. 닉네임으로 입장하면 연결된 프로젝트에서 계정 생성과 프로필 저장이 일어날 수 있다. 검증에는 별도 테스트 프로젝트를 사용한다.
-- 바람종 장식은 기본적으로 이 기기에 저장한다. 공유하려면 대상 DB에 `supabase/migrations/20261210064500_create_wind_chime_leaves.sql`을 적용하고 RLS와 권한을 확인한 뒤 `NEXT_PUBLIC_WIND_CHIME_SHARING=true`로 다시 빌드한다.
+- 바람종은 `NEXT_PUBLIC_WIND_CHIME_SHARING=true`로 시작한 환경에서 최근 장식 5개를 읽고, 인증된 방문자가 고른 장식을 공유한다. 오프라인이거나 공유를 끈 환경에서는 기기에만 저장한다. 새 DB에는 `supabase/migrations/20261218091155_create_wind_chime_leaves.sql`을 적용하고 RLS와 권한을 확인한 뒤 공유를 켠다.
 - 환경변수와 비밀 키는 Git에 넣지 않는다. 클라이언트용 변수에는 서버 권한 키를 사용하지 않는다.
 
 ## 검증
@@ -77,5 +77,5 @@ pnpm start --hostname 127.0.0.1 --port 3128
 
 - 주민은 `assets/player/source/canon-stride-v9.4/Atelier*.blend`와 `public/models/player/canon-stride-v9.4/`의 GLB를 쓴다. 폭 740px 이하 또는 주 입력이 터치인 기기는 `distance/`만 쓴다. 데스크톱은 카메라 거리 38 초과에서 경량본으로, 30 미만에서 상세본으로 바꾼다.
 - 재출력은 `scripts/canon-player/export_atelier.py`의 안내에 따라 새 파일로 한다. GLB를 교체하면 `src/lib/player/atelierModelProfiles.ts`의 SHA-256 앞 12자리, 전송 목록과 실제 요청을 확인한다. 주민 리그·접지·표정 검사는 `scripts/tests/resident-*.test.mjs`에 있다.
-- 방문자는 `visitor-classic*.glb`와 `src/constants/visitorLods.json`을 쓴다. `pnpm visitor:rebuild`가 참조하는 `repa-quality.glb`와 `scripts/visitor/head-*.bin`은 제작에 필요하다. `pnpm player:validate`만으로 현재 주민을 검증할 수 없다.
+- 방문자는 `visitor-classic*.glb`와 `src/constants/visitorLods.json`을 쓴다. `pnpm visitor:rebuild`가 참조하는 `assets/player/source/repa-quality.glb`와 `scripts/visitor/head-*.bin`은 제작에 필요하다. `pnpm player:validate`는 공개 GLB 7개와 제작 입력을 대조한다. 원본·출처 기록은 `assets/player/originals`와 `assets/scenery/originals`에 로컬로만 보관한다.
 - 경관 원본은 `assets/scenery/source`에 있다. `pnpm scenery:optimize`와 모델 재생성 명령은 파일을 바꾸므로 검사만 할 때는 실행하지 않는다.
