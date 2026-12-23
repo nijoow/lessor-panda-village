@@ -124,9 +124,7 @@ test("entering and leaving the photo dialog toggles chat, village HUD and world 
   };
   const { default: Home } = loadSource("src/components/VillageGame.tsx", {
     react, "next/dynamic": () => function Dynamic() {}, "@react-three/drei": {}, "framer-motion": {},
-    "@/components/ui/WindChimePanel": {},
     "@/stores/placeStore": { usePlaceStore: select => select({ placeId: "village", sailing: false }) },
-    "@/stores/windChimeStore": { useWindChimeStore: () => false },
     "@/components/ui/PhotoControls": { PhotoControls: "photo-dialog" },
     "@/components/ui/WorldFallback": {}, "@/components/ui/NicknameOverlay": {},
     "@/components/ui/GraphicsSettings": {}, "@/components/ui/VillageHeader": {}, "@/components/ui/LoadingScreen": {},

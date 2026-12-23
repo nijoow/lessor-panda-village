@@ -22,7 +22,7 @@ export const WIND_CHIME = {
   x: villageHouse.position[0] + 0.55 * villageHouse.scale,
   y: villageHouse.position[1] + 0.10 * villageHouse.scale,
   z: villageHouse.position[2] + 0.625 * villageHouse.scale,
-  range: 2.3,
+  audibleRadius: 12,
 };
 
 export const VILLAGE: ZoneLayout = {

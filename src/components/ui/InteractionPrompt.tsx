@@ -11,7 +11,6 @@ import { usePetalBoatStore } from "@/stores/petalBoatStore";
 import { BENCHES } from "@/constants/world";
 import { RIVER_BENCH } from "@/constants/world/riverWalk";
 import { usePhotoStore } from "@/stores/photoStore";
-import { useWindChimeStore } from "@/stores/windChimeStore";
 import { chooseInteraction } from "@/domain/interaction";
 import { PetalBoatPrompt } from "./PetalBoatPrompt";
 
@@ -21,7 +20,6 @@ const ACTION_LABEL = {
   stand: "일어서기",
   sit: "벤치에 앉기",
   guestbook: "방명록 보기",
-  chime: "처마 바람종",
   harvest: "대나무 모으기",
 } as const;
 
@@ -30,16 +28,14 @@ export const InteractionPrompt = ({ inputLocked }: { inputLocked: boolean }) => 
   const sitting = useInteractionStore(s => s.isSitting);
   const bamboo = useHarvestStore(s => s.nearbyBambooIndex);
   const board = useGuestbookStore(s => s.nearbyBoardIndex);
-  const chime = useWindChimeStore(s => s.nearby);
   const boat = usePetalBoatStore(s => s.launchPosition !== null);
   const { nearby, inspected, interact } = usePlaceStore();
-  const action = chooseInteraction({ sitting, bench, board, bamboo, boat, chime, place: !!nearby });
+  const action = chooseInteraction({ sitting, bench, board, bamboo, boat, place: !!nearby });
 
   if (inputLocked) return null;
 
   function activate() {
     switch (action) {
-      case "chime": useWindChimeStore.getState().open(); break;
       case "place": interact(); break;
       case "boat": useInteractionStore.getState().requestBoat(); break;
       case "stand":

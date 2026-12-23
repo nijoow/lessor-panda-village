@@ -1,39 +1,26 @@
-export const LEAVES = {
-  bamboo: { name: "대잎", color: "#75975e", pitch: 392, overtone: 2 },
-  cherry: { name: "벚꽃잎", color: "#e798a5", pitch: 493.88, overtone: 3 },
-  maple: { name: "단풍잎", color: "#ca6244", pitch: 587.33, overtone: 4 },
-  ginkgo: { name: "은행잎", color: "#dbad41", pitch: 659.25, overtone: 2.5 },
-} as const;
-export type Leaf = keyof typeof LEAVES;
-export const LEAF_IDS = Object.keys(LEAVES) as Leaf[];
-export const RECENT_LIMIT = 5;
-const SEED: Leaf[] = ["bamboo", "cherry", "maple"];
+import { WIND_CHIME } from "@/constants/world/village";
 
-export function isLeaf(value: unknown): value is Leaf {
-  return typeof value === "string" && Object.hasOwn(LEAVES, value);
+// A shared push on the petals and the eave bell. The onset varies within
+// each window, leaving at least 15 seconds between crests.
+export function gustAge(seconds: number) {
+  const window = Math.floor(seconds / 26);
+  const onset = 5 + 5.5 * (1 + Math.sin(window * 2.4));
+  return seconds - 26 * window - onset;
 }
 
-export interface Decoration {
-  id: string;
-  leaf: Leaf;
-  time: number;
+export function villageGust(seconds: number) {
+  const age = gustAge(seconds);
+  return age < 0 || age >= 3 ? 0 : Math.sin(Math.PI * age / 3) ** 2;
 }
 
-export function recentDecorations(entries: Decoration[]) {
-  return [...new Map(entries.map(entry => [entry.id, entry])).values()]
-    .sort((a, b) => b.time - a.time || b.id.localeCompare(a.id))
-    .slice(0, RECENT_LIMIT);
+export function bellStrike(previous: number, now: number) {
+  // Don't replay missed gusts when a hidden tab resumes or a place remounts.
+  const age = gustAge(now);
+  return now - previous <= 0.25 && age >= 0.7 && age - (now - previous) < 0.7;
 }
 
-export function hangingLeaves(recent: Decoration[]): Leaf[] {
-  const leaves = recent.slice(0, RECENT_LIMIT).map(entry => entry.leaf);
-  return leaves.concat(SEED.slice(leaves.length));
-}
-
-export function chimeChord(leaves: readonly Leaf[]) {
-  return leaves.slice(0, RECENT_LIMIT).map((leaf, index) => ({
-    pitch: LEAVES[leaf].pitch,
-    overtone: LEAVES[leaf].overtone,
-    delay: index * 0.055,
-  }));
+export function bellVolume(x: number, z: number) {
+  const distance = Math.hypot(x - WIND_CHIME.x, z - WIND_CHIME.z);
+  const t = Math.min(1, Math.max(0, (distance - 2) / (WIND_CHIME.audibleRadius - 2)));
+  return 0.62 * (1 - t * t * (3 - 2 * t));
 }

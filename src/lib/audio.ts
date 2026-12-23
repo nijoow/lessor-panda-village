@@ -2,7 +2,7 @@ import { WIND_SUMMIT } from "@/constants/world/windPass";
 import { worldFrameState } from "@/runtime/worldFrameState";
 
 /**
- * 마을 사운드 시스템 — 외부 에셋 없이 WebAudio로 전부 합성.
+ * 마을 사운드 시스템 — Web Audio 믹서와 처마 풍경 효과음.
  *
  * - BGM: 펜타토닉 플럭 멜로디 + 패드 + 베이스의 8마디 루프 (시드 고정)
  * - 앰비언스: 낮 새소리 / 밤 풀벌레 (낮밤에 따라 크로스페이드)
@@ -13,7 +13,7 @@ import { worldFrameState } from "@/runtime/worldFrameState";
  * 음소거 토글이 전체에 적용된다.
  */
 
-import { chimeChord, type Leaf } from "@/domain/windChime";
+import { EaveBell } from "./eaveBell";
 
 const MUTE_KEY = "panda-village-muted";
 
@@ -45,6 +45,7 @@ class VillageAudio {
   private stepToggle = false;
 
   private currentMute = true;
+  private eaveBell: EaveBell | null = null;
 
   get muted() {
     return this.currentMute;
@@ -81,6 +82,7 @@ class VillageAudio {
     this.sfxGain = ctx.createGain();
     this.sfxGain.gain.value = 0.9;
     this.sfxGain.connect(this.master);
+    this.eaveBell = new EaveBell(ctx, this.sfxGain);
 
     // 공용 노이즈 버퍼 (발소리·착지)
     const len = ctx.sampleRate * 0.25;
@@ -96,6 +98,7 @@ class VillageAudio {
     this.init();
     void this.ctx?.resume().catch(() => {});
     this.currentMute = !this.currentMute;
+    if (this.currentMute) this.eaveBell?.stop();
     if (this.master && this.ctx) {
       this.master.gain.linearRampToValueAtTime(
         this.currentMute ? 0 : 0.5,
@@ -115,6 +118,8 @@ class VillageAudio {
     if (this.schedulerTimer !== null) clearInterval(this.schedulerTimer);
     if (this.birdTimer !== null) clearInterval(this.birdTimer);
     this.schedulerTimer = this.birdTimer = null;
+    this.eaveBell?.dispose();
+    this.eaveBell = null;
     const context = this.ctx;
     this.ctx = null;
     this.master =
@@ -302,11 +307,12 @@ class VillageAudio {
     this.blip(520, 880, 0.1, 0.1);
   }
 
-  ringWindChime(leaves: readonly Leaf[]) {
-    if (this.currentMute || !this.ctx) return;
-    void this.ctx.resume().catch(() => {});
-    for (const tone of chimeChord(leaves))
-      this.bell(tone.pitch, tone.delay, 1, tone.overtone);
+  updateEaveBell(volume: number, strike: boolean) {
+    if (!this.currentMute) this.eaveBell?.update(volume, strike);
+  }
+
+  silenceEaveBell() {
+    this.eaveBell?.stop();
   }
 
   private bell(freq: number, delay: number, volume = 1, overtone = 2.76) {

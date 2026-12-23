@@ -65,3 +65,6 @@ __pycache__/
 # Locally licensed originals and their provenance, never served by Next.js.
 /assets/player/originals/
 /assets/scenery/originals/
+
+# Private Sound continuation data.
+/assets/audio/source/*.dat

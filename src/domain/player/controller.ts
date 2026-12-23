@@ -51,7 +51,7 @@ interface FrameInput {
 }
 
 export type PlayerEvent =
-  | { kind: "jump" | "land" | "guestbook" | "boat" | "chime" }
+  | { kind: "jump" | "land" | "guestbook" | "boat" }
   | { kind: "place"; target: PlaceTarget }
   | { kind: "footstep"; running: boolean }
   | { kind: "harvest"; index: number };
@@ -82,7 +82,6 @@ export class PlayerController {
   private consumed = { interact: 0, move: 0, sit: 0, harvest: 0, boat: 0, emote: 0 };
   private events: PlayerEvent[] = [];
   private nearby = {
-    chime: false,
     bench: null as number | null,
     board: null as number | null,
     bamboo: null as number | null,
@@ -190,7 +189,7 @@ export class PlayerController {
         this.clearPath();
         this.emote = null;
         this.vertical = { y: 0, velocity: 0, grounded: true };
-      } else if (action === "guestbook" || action === "boat" || action === "chime") {
+      } else if (action === "guestbook" || action === "boat") {
         this.events.push({ kind: action });
         this.clearPath();
       } else if (action === "harvest" && this.nearby.bamboo !== null) {

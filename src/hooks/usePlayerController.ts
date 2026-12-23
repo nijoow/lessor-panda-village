@@ -25,8 +25,6 @@ import { useHarvestStore } from '@/stores/harvestStore';
 import { usePetalBoatStore } from '@/stores/petalBoatStore';
 import { useZoneStore } from '@/stores/zoneStore';
 
-import { WIND_CHIME } from "@/constants/world/village";
-import { useWindChimeStore } from "@/stores/windChimeStore";
 
 interface AnimationAdapter {
   playAction(
@@ -63,7 +61,6 @@ export const usePlayerController = (
       benches: village ? BENCHES : [],
       bamboo: village ? BAMBOO : [],
       boards: village ? NOTICE_BOARDS : [],
-      chime: village ? WIND_CHIME : undefined,
       isHarvested: (index) => useHarvestStore.getState().isHarvested(index),
       placeTarget: (x, z) => nearbyPlaceTarget(placeId, x, z),
       collision,
@@ -80,7 +77,6 @@ export const usePlayerController = (
   useEffect(
     () => () => {
       worldFrameState.resetPlayer();
-      useWindChimeStore.getState().setNearby(false);
       useInteractionStore.getState().setSitting(false);
       useInteractionStore.getState().setNearbyBench(null);
       useHarvestStore.getState().setNearbyBamboo(null);
@@ -128,7 +124,6 @@ export const usePlayerController = (
       1,
       pose.y > 0.06,
     );
-    useWindChimeStore.getState().setNearby(frame.nearby.chime);
     interactions.setSitting(frame.sitting);
     interactions.setNearbyBench(frame.nearby.bench);
     harvest.setNearbyBamboo(frame.nearby.bamboo);
@@ -168,9 +163,6 @@ export const usePlayerController = (
           break;
         case "boat":
           boat.launch(performance.now());
-          break;
-        case "chime":
-          useWindChimeStore.getState().open();
           break;
         case "guestbook":
           guestbook.open();

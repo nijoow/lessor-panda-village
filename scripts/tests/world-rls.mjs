@@ -49,6 +49,7 @@ const migrations = [
   "preserve_world_traces_and_public_snapshot.sql",
   "preserve_snapshot_color_mapping.sql",
   "create_wind_chime_leaves.sql",
+  "retire_wind_chime_leaves.sql",
 ].map((suffix) => {
   const matches = migrationFiles.filter((file) => file.endsWith(`_${suffix}`));
   assert.equal(
@@ -276,34 +277,27 @@ try {
     from generate_series(1, 51) as i`,
     [A],
   );
-  for (const file of migrations.slice(baseMigrationCount)) {
+  for (const file of migrations.slice(baseMigrationCount, -1)) {
     await db.exec(await readFile(resolve(migrationsDirectory, file), "utf8"));
     console.log(`MIGRATED ${file}`);
   }
 
-  await test("chime leaves grant public recent reads and only own append operations", async () => {
-    const { rows: [table] } = await db.query(
-      "select relrowsecurity from pg_class where oid = 'public.wind_chime_leaves'::regclass",
+  await test("retire only the chime table and guard against unexpected new decorations", async () => {
+    const sql = await readFile(resolve(migrationsDirectory, migrations.at(-1)), "utf8");
+    const insert = () => db.query(
+      "insert into public.wind_chime_leaves (id, author_id, leaf_id) values ($1, $2, 'bamboo')",
+      [requestId(), A],
     );
-    assert.equal(table.relrowsecurity, true);
-    const insert = leaf => db.query(
-      "insert into public.wind_chime_leaves(id, leaf_id) values ($1, $2) returning id, leaf_id, created_at",
-      [requestId(), leaf],
-    );
-    for (const leaf of ["bamboo", "cherry", "maple", "ginkgo"]) await asUser(A, () => insert(leaf));
-    const read = () => db.query("select leaf_id from public.wind_chime_leaves order by created_at desc, id desc limit 5");
-    assert.equal((await asAnon(read)).rows[0].leaf_id, "ginkgo");
-    assert.equal((await asUser(B, read)).rows.length, 4);
-    await rejects(() => asUser(A, () => insert("invalid")), "23514");
-    await rejects(() => asAnon(() => insert("maple")), "42501");
-    await rejects(() => asUser(null, () => insert("maple")), "42501");
-    await rejects(() => asUser(B, () => db.query(
-      "insert into public.wind_chime_leaves(id, leaf_id, author_id) values ($1,'maple',$2)", [requestId(), A],
-    )), "42501");
-    await rejects(() => asUser(B, () => db.query("delete from public.wind_chime_leaves")), "42501");
-    await rejects(() => asUser(B, () => db.query("update public.wind_chime_leaves set leaf_id='bamboo'")), "42501");
-    assert.equal((await db.query("select distinct author_id from public.wind_chime_leaves")).rows[0].author_id, A);
-    await rejects(() => asAnon(() => db.query("select author_id from public.wind_chime_leaves")), "42501");
+    await insert();
+    await insert();
+    await rejects(() => db.exec(sql), "P0001");
+    const { rows } = await db.query("select id from public.wind_chime_leaves");
+    assert.equal(rows.length, 2);
+    await db.query("delete from public.wind_chime_leaves where id = $1", [rows[0].id]);
+    await db.exec(sql);
+    const after = await db.query("select to_regclass('public.wind_chime_leaves') as chime");
+    assert.equal(after.rows[0].chime, null);
+    assert.equal((await getTrace(legacyId)).id, legacyId);
   });
   await test("all migrations apply; legacy snapshot backfill preserves rows", async () => {
     const row = await getTrace(legacyId);

@@ -1,6 +1,5 @@
 export interface NearbyInteractions {
   sitting: boolean;
-  chime: boolean;
   bench: number | null;
   board: number | null;
   bamboo: number | null;
@@ -8,7 +7,7 @@ export interface NearbyInteractions {
   boat?: boolean;
 }
 
-export type InteractionKind = "stand" | "sit" | "guestbook" | "harvest" | "boat" | "place" | "chime";
+export type InteractionKind = "stand" | "sit" | "guestbook" | "harvest" | "boat" | "place";
 
 /** One priority policy for keyboard actions and the displayed UI action. */
 export function chooseInteraction(
@@ -18,7 +17,6 @@ export function chooseInteraction(
   if (nearby.place) return "place";
   if (nearby.bench !== null) return "sit";
   if (nearby.board !== null) return "guestbook";
-  if (nearby.chime) return "chime";
   if (nearby.bamboo !== null) return "harvest";
   if (nearby.boat) return "boat";
   return null;

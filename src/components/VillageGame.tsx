@@ -21,8 +21,6 @@ import { useVillageInputHints } from "@/hooks/useVillageInputHints";
 import { useGuestbookStore } from "@/stores/guestbookStore";
 import { GUESTBOOK_PLACE_ID } from "@/domain/world";
 import { usePlaceStore } from "@/stores/placeStore";
-import { WindChimePanel } from "@/components/ui/WindChimePanel";
-import { useWindChimeStore } from "@/stores/windChimeStore";
 import { audio } from "@/lib/audio";
 import { WorldErrorBoundary } from "@/components/ui/WorldFallback";
 import { GraphicsSettings } from "@/components/ui/GraphicsSettings";
@@ -175,9 +173,8 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
   );
 
   const isGuestbookOpen = useGuestbookStore((state) => state.isOpen);
-  const chimeOpen = useWindChimeStore(s => s.isOpen);
   const inputLocked = photoView !== null ||
-    !entryComplete || isChatFocused || isGuestbookOpen || hudPanelOpen || chimeOpen || sceneUnavailable;
+    !entryComplete || isChatFocused || isGuestbookOpen || hudPanelOpen || sceneUnavailable;
 
   return (
     <main data-place={place} className="w-full h-full relative overflow-hidden bg-[#b9c28d]">
@@ -214,7 +211,6 @@ const HomeContent = ({ isNight }: HomeContentProps) => {
       {photoView === null && worldSession !== null && (
         <div hidden={!entryComplete && !sceneUnavailable}>
           <InteractionPrompt inputLocked={inputLocked} />
-          <WindChimePanel authenticated={authenticated} />
           <EmoteBar />
           {sailing && <div role="status" className="zone-toast"><span className="zone-toast-label">
             {place === "marsh" ? "습지로 노를 젓는 중…" : "마을로 노를 젓는 중…"}

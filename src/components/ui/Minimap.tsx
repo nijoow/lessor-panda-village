@@ -17,7 +17,6 @@ import {
 import { PETAL_LANDING_CENTER } from "@/constants/world/petalLanding";
 import { VILLAGE_QUAY } from "@/constants/world/marsh";
 import { WORKSHOP_YARD } from "@/constants/world/workshop";
-import { WIND_CHIME } from "@/constants/world/village";
 import { RIVER_BENCH } from "@/constants/world/riverWalk";
 import { WIND_SUMMIT } from "@/constants/world/windPass";
 import { VillageGlyph } from "./VillageGlyph";
@@ -104,7 +103,6 @@ const GUIDE_DESTINATIONS = [
   { id: "bench", label: "강가 벤치", color: "#efc39a", targetX: RIVER_BENCH.x, targetZ: RIVER_BENCH.z - 1.6 },
   { id: "workshop", label: "작은 작업실", color: "#e9a088", targetX: WORKSHOP_YARD.x, targetZ: WORKSHOP_YARD.z },
   { id: "summit", label: "대숲 고개", color: "#acd499", targetX: WIND_SUMMIT.x, targetZ: WIND_SUMMIT.z },
-  { id: "chime", label: "처마 바람종", color: "#a2d8da", targetX: WIND_CHIME.x, targetZ: WIND_CHIME.z + 1.8 },
 ];
 
 // 존 데이터에서 정적 배경을 오프스크린 캔버스에 1회 렌더

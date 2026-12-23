@@ -2,52 +2,70 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadSource } from "./helpers/load-source.mjs";
 
-const { isLeaf, LEAF_IDS, hangingLeaves, recentDecorations, chimeChord } = loadSource("src/domain/windChime.ts");
-const { chooseInteraction } = loadSource("src/domain/interaction.ts");
-const { nearbyObjects } = loadSource("src/domain/player/proximity.ts");
+const { villageGust, bellStrike, bellVolume } = loadSource("src/domain/windChime.ts");
 const { WIND_CHIME } = loadSource("src/constants/world/village.ts");
-const entry = n => ({ id: "00000000-0000-4000-8000-00000000000" + n, leaf: LEAF_IDS[n % 4], time: n });
 
-test("leaf whitelist and seeded pentatonic voicing follow newest five leaves deterministically", () => {
-  assert.ok(LEAF_IDS.every(isLeaf));
-  for (const id of [null, "", "constructor", "toString", "__proto__", 1]) assert.equal(isLeaf(id), false);
-  const entries = [entry(1), entry(4), entry(2), entry(0), entry(3), entry(5), entry(4)];
-  const chord = list => chimeChord(hangingLeaves(recentDecorations(list)));
-  assert.deepEqual(chord(entries), chord(entries.toReversed()));
-  assert.deepEqual(Array.from(chord(entries), tone => tone.pitch), [493.88, 392, 659.25, 587.33, 493.88]);
-  assert.equal(new Set(chimeChord(LEAF_IDS).map(t => t.overtone)).size, 4);
-  assert.equal(hangingLeaves([]).length, 3);
+test("one strike on each rising gust, independent of display refresh rate", () => {
+  for (const hz of [30, 60, 120]) {
+    const strikes = [];
+    for (let i = 1; i <= hz * 260; i++) {
+      const t = i / hz;
+      if (!bellStrike((i - 1) / hz, t)) continue;
+      assert.ok(villageGust(t) > 0.4 && villageGust(t) < villageGust(t + 0.1));
+      if (strikes.length) assert.ok(t - strikes.at(-1) >= 15);
+      strikes.push(t);
+    }
+    assert.equal(strikes.length, 10);
+    assert.equal(bellStrike(0, strikes[0]), false, "no delayed sound after tab suspension");
+    assert.equal(bellStrike(strikes[0], strikes[0]), false);
+  }
 });
 
-test("offline cache restores bounded choices and handles corruption or denied storage", () => {
-  const storage = new Map();
-  const { readChimeCache, writeChimeCache } = loadSource("src/lib/windChime.ts", {}, {
-    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+test("the eave is audible only nearby and never becomes an action", () => {
+  const { x, z } = WIND_CHIME;
+  assert.equal(bellVolume(x, z + 12), 0);
+  assert.ok(bellVolume(x, z + 2) > bellVolume(x, z + 7));
+  assert.ok(bellVolume(x, z + 7) > 0);
+  const { chooseInteraction } = loadSource("src/domain/interaction.ts");
+  const { nearbyObjects } = loadSource("src/domain/player/proximity.ts");
+  const near = nearbyObjects({ benches: [], boards: [], bamboo: [] }, x, z + 1.8);
+  assert.equal(chooseInteraction(near), null);
+  assert.equal(chooseInteraction({ ...near, bamboo: 0 }), "harvest");
+});
+
+test("quiet or distant frames never load the bell and a late download cannot play it", async () => {
+  let requests = 0, starts = 0, stops = 0;
+  const { EaveBell } = loadSource("src/lib/eaveBell.ts", {}, {
+    AbortController,
+    fetch: async () => { requests++; return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; },
   });
-  writeChimeCache(Array.from({ length: 7 }, (_, i) => entry(i)));
-  assert.deepEqual(Array.from(readChimeCache(), e => e.time), [6, 5, 4, 3, 2]);
-  const [key] = storage.keys();
-  storage.set(key, JSON.stringify([entry(2), null, { ...entry(7), leaf: "oops" }]));
-  assert.equal(readChimeCache().length, 1);
-  storage.set(key, "{");
-  assert.equal(readChimeCache().length, 0);
-  const denied = loadSource("src/lib/windChime.ts");
-  assert.doesNotThrow(() => denied.writeChimeCache([entry(1)]));
-  assert.equal(denied.readChimeCache().length, 0);
+  const ctx = {
+    state: "suspended", currentTime: 1,
+    createGain: () => ({ gain: { setTargetAtTime() {} }, connect() {}, disconnect() {} }),
+    decodeAudioData: async () => ({}),
+    createBufferSource: () => ({
+      playbackRate: {}, connect() {}, disconnect() {},
+      start() { starts++; }, stop() { stops++; },
+    }),
+  };
+  const bell = new EaveBell(ctx, {});
+  bell.update(1, true);
+  ctx.state = "running";
+  bell.update(0, true);
+  assert.equal(requests, 0);
+  bell.update(0.5, true);
+  bell.update(0.5, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, 1);
+  assert.equal(starts, 0);
+  bell.update(0.5, true);
+  bell.update(0.5, true);
+  assert.equal(starts, 1);
+  bell.dispose();
+  assert.equal(stops, 1);
 });
 
-test("the village eave can be reached from the front and respects existing priorities", () => {
-  const world = { benches: [], boards: [], bamboo: [], chime: WIND_CHIME };
-  const near = nearbyObjects(world, WIND_CHIME.x, WIND_CHIME.z + 1.8);
-  assert.equal(chooseInteraction(near), "chime");
-  assert.equal(chooseInteraction({ ...near, board: 0 }), "guestbook");
-  assert.equal(chooseInteraction({ ...near, bench: 0 }), "sit");
-  assert.equal(chooseInteraction({ ...near, sitting: true }), "stand");
-  assert.equal(chooseInteraction({ ...near, bamboo: 0 }), "chime");
-  assert.equal(chooseInteraction(nearbyObjects(world, WIND_CHIME.x, WIND_CHIME.z + 3)), null);
-});
-
-test("pressing E on the walkable approach opens the chime once and respects a locked panel", () => {
+test("pressing E beneath the eaves does not interrupt the walk", () => {
   const { PlayerController, EMPTY_PLAYER_KEYS } = loadSource("src/domain/player/controller.ts");
   const { checkCollision } = loadSource("src/utils/collision.ts");
   const { findPath } = loadSource("src/utils/pathfinder.ts");
@@ -56,11 +74,11 @@ test("pressing E on the walkable approach opens the chime once and respects a lo
   assert.equal(checkCollision(approach.x, approach.z, 0), false);
   const controller = new PlayerController({
     benches: world.BENCHES, boards: world.NOTICE_BOARDS, bamboo: world.BAMBOO,
-    chime: WIND_CHIME, isHarvested: () => false, collision: checkCollision, findPath,
+    isHarvested: () => false, collision: checkCollision, findPath,
   }, approach);
   const input = { delta: 1 / 60, keys: { ...EMPTY_PLAYER_KEYS, interact: true }, camera: { x: 0, z: 10 },
     commands: { move: null, sit: 0, harvest: 0, emote: null }, disabled: false };
-  assert.deepEqual(Array.from(controller.step(input).events, e => e.kind), ["chime"]);
+  assert.equal(controller.step(input).events.length, 0);
   assert.equal(controller.step(input).events.length, 0);
   input.keys.interact = false;
   controller.step(input);
