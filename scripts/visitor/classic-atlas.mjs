@@ -20,11 +20,12 @@ export const bodyUV = (pigment, pads, length) =>
   tileUV("coat", mix(.4 + .26 * pigment, .122 + .45 * pigment, soft(.03, .18, length)),
     .12 * (1 - pads) + .86 * length);
 
+export const bibCenterY = .778;
 export function bibUV(x, y, z) {
   // Half of the oval mirrored across the tummy. Continue the entire chart
   // past its top and bottom so no triangles fold back through the print.
-  const u = Math.min(.99 - 1.01 * Math.abs(x), .51 + 1.86 * z);
-  const v = .55 + .89 * (y - .624);
+  const u = Math.min(.99 - 1.06 * Math.abs(x), .51 + 1.86 * z);
+  const v = .55 + .98 * (y - bibCenterY);
   return tileUV("coat", Math.max(.505, u), mix(.12, clamp(v, .12, .98), soft(.49, .61, u)));
 }
 export const kerchiefUV = (height, fold) => tileUV("cloth", height, (fold + 1) * 0.5);

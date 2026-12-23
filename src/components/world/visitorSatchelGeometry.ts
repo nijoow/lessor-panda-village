@@ -7,10 +7,10 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 // Chest section of the cross-body strap, just below the kerchief.
 export const visitorChestWebbing = [
-  new Vector3(0.217, 1.015, 0.312), new Vector3(0.116, 0.954, 0.360),
-  new Vector3(0.014, 0.901, 0.389), new Vector3(-0.086, 0.853, 0.395),
-  new Vector3(-0.209, 0.818, 0.378), new Vector3(-0.279, 0.800, 0.352),
-  new Vector3(-0.344, 0.791, 0.321),
+  new Vector3(0.217, 1.076, 0.303), new Vector3(0.116, 1.030, 0.353),
+  new Vector3(0.014, 0.989, 0.379), new Vector3(-0.086, 0.962, 0.383),
+  new Vector3(-0.209, 0.932, 0.362), new Vector3(-0.279, 0.921, 0.335),
+  new Vector3(-0.344, 0.914, 0.297),
 ];
 
 // Model-space positions on the visitor GLB, facing +Z.
@@ -19,11 +19,11 @@ export function buildVisitorSatchelGeometry(compact = false) {
     new Vector3(-0.162, 1.028, -0.418), new Vector3(0.094, 1.067, -0.426),
     new Vector3(0.274, 1.154, -0.368), new Vector3(0.409, 1.216, -0.217),
     new Vector3(0.429, 1.247, -0.033), new Vector3(0.401, 1.219, 0.152),
-    new Vector3(0.304, 1.105, 0.231), ...visitorChestWebbing,
+    new Vector3(0.304, 1.130, 0.231), ...visitorChestWebbing,
     // Follow the torso into the new underarm, returning behind the ribs.
-    new Vector3(-0.410, 0.799, 0.277), new Vector3(-0.478, 0.809, 0.196),
-    new Vector3(-0.521, 0.822, 0.105), new Vector3(-0.538, 0.831, -0.039),
-    new Vector3(-0.504, 0.853, -0.134), new Vector3(-0.445, 0.882, -0.214),
+    new Vector3(-0.410, 0.911, 0.241), new Vector3(-0.468, 0.912, 0.153),
+    new Vector3(-0.502, 0.915, 0.064), new Vector3(-0.509, 0.917, -0.039),
+    new Vector3(-0.482, 0.920, -0.134), new Vector3(-0.438, 0.922, -0.214),
     new Vector3(-0.377, 0.908, -0.277), new Vector3(-0.251, 0.962, -0.344),
   ]);
   const bag = new Matrix4().compose(

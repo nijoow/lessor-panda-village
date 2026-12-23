@@ -57,20 +57,19 @@ const originalNeckY = 1.50;
 const upperTorsoScale = 0.75;
 export const neckY = waistY + upperTorsoScale * (originalNeckY - waistY);
 
-// A loft of elliptical sections under the scarf. Independent width,
-// front and back rails let the belly roll under above the hind legs
-// without pushing the haunch off its bench support.
+// The scarf lies over the upper torso. Leave roughly 30% of the full
+// neck-to-sole span below the belly, with the seat supported at the back.
 const sections = [
   // height, half width, front, back
-  [.291, .035, .024, -.045],
-  [.321, .192, .163, -.137],
-  [.385, .338, .275, -.219],
-  [.480, .463, .366, -.309],
-  [.609, .521, .408, -.370],
-  [.735, .536, .414, -.399],
-  [.834, .524, .397, -.399],
-  [.930, .495, .373, -.391],
-  [1.08, .430, .332, -.362],
+  [.421, .041, .032, -.071],
+  [.445, .212, .169, -.183],
+  [.492, .368, .267, -.257],
+  [.555, .461, .336, -.323],
+  [.638, .506, .380, -.372],
+  [.735, .526, .405, -.396],
+  [.825, .521, .411, -.399],
+  [.930, .495, .391, -.391],
+  [1.08, .437, .340, -.362],
   [1.19, .383, .319, -.341],
   [1.28, .359, .307, -.343],
   [1.38, .303, .243, -.284],
@@ -122,17 +121,23 @@ function sculpt(x, y, z, detail) {
   y -= 0.056 * seat * smooth(0.21, 0.37, y) * (1 - smooth(0.49, 0.72, y));
   const trunk = torso(x, y, z);
   const right = Math.abs(x);
-  // Short stuffed legs tucked under the low, round front of the belly.
-  const leg = ellipsoid(right - .270, y - .366, z + .061, .182, .242, .199);
+  // Carry the rounded thigh up to the hip while keeping the ankle and
+  // sole at the same height in all the authored animations.
+  const thighWidth = .174 + .016 * smooth(.25, .47, y);
+  const innerThigh = .043 * smooth(.138, .332, y) * (1 - smooth(.085, .26, right));
+  const leg = ellipsoid(right - .270 + innerThigh, y - .405, z + .053, thighWidth, .295, .210);
   // A single soft oval per foot. Keep a nearly flat contact patch with
   // a curved heel and toe for the existing roll solver.
   const pawY = floorY + .100;
-  const paw = ellipsoid(right - .275, y - pawY, z + .083,
+  const instep = .024 * (1 - smooth(.084, .223, right));
+  const paw = ellipsoid(right - .275 - instep, y - pawY, z + .083,
     .224, y < pawY ? .100 : .163, .207);
   const hp = unionShare(leg, paw, .064),
     limb = union(leg, paw, hp, .064);
-  const hl = unionShare(trunk, limb, .085),
-    fur = union(trunk, limb, hl, .085);
+  // A tight arch between the legs opens into a softer outer hip.
+  const hipBlend = .042 + .082 * smooth(.03, .205, right);
+  const hl = unionShare(trunk, limb, hipBlend),
+    fur = union(trunk, limb, hl, hipBlend);
   const brush = z < 0.055 ? brushSample(x, y, z) : { t: 0, distance: 3 };
   const ht = unionShare(fur, brush.distance, 0.205);
   const body = union(fur, brush.distance, ht, 0.205);
@@ -247,8 +252,8 @@ export function buildClassicBody(jointNames) {
         const brush = d.tail * smooth(0.1, 0.32, d.t);
         // Anchor the saddle between the opposing thighs to the pelvis.
         const medial = smooth(.018, .196, Math.abs(p.x));
-        const saddle = MathUtils.lerp(1, medial, smooth(.158, .316, p.y));
-        const limb = d.limb * (1 - smooth(.38, .58, p.y)) * saddle;
+        const saddle = MathUtils.lerp(1, medial, smooth(.285, .435, p.y));
+        const limb = d.limb * (1 - smooth(.43, .605, p.y)) * saddle;
         const back = 1 - limb - brush,
           // The webbing rides on the upper ribs. Let the front of the coat
           // turn with it while keeping the rear seat planted on the pelvis.
@@ -328,7 +333,7 @@ export function buildKerchief(jointNames) {
     const front = Math.max(0, 1 - (Math.hypot(distance, .055) - .055) / 1.25);
     const back = Math.max(0, -cs);
     const top = neckY + .032 - .013 * cs + .055 * back;
-    const hem = top - (.051 + .349 * front + .218 * back ** 2);
+    const hem = top - (.051 + .252 * front + .218 * back ** 2);
     const y = MathUtils.lerp(hem, top, v) + .012 * Math.sin(3 * angle) * Math.sin(Math.PI * v);
     const gather = .009 * Math.sin(4 * angle + v * 2) * back;
     const fold = .018 * Math.sin(3 * angle - v * 4) * front;

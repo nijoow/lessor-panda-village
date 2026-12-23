@@ -133,6 +133,13 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
       return section;
     };
     const middle=sectionAt(.92), hip=sectionAt(.63), ankle=sectionAt(.26), sole=sectionAt(.12);
+    // Use the entire chin-to-ground span, including the chest under the scarf.
+    const floor = Math.min(...skin.map(p => p.y));
+    const underBelly = new Raycaster(new Vector3(0, floor, 0), new Vector3(0, 1, 0))
+      .intersectObject(mesh).find(hit => visited.has(hit.face.a));
+    assert.ok(underBelly, detail + " underside of the belly between the legs");
+    const legShare = underBelly.distance / (chin - floor);
+    assert.ok(legShare > .28 && legShare < .34, detail + " visible leg proportion " + legShare);
     const waistWidths = [.55, .59, .63, .67, .71, .75].map(y => width(sectionAt(y)));
     for (let i = 1; i < waistWidths.length; i++) {
       assert.ok(Math.abs(waistWidths[i] - waistWidths[i - 1]) < .04,

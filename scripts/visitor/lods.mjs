@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { brushFrame, isSeatContact } from "./classic-body.mjs";
-import { kerchiefUV } from "./classic-atlas.mjs";
+import { bibCenterY, kerchiefUV } from "./classic-atlas.mjs";
 import { sourcePath } from "../lib/assets.mjs";
 import { accessorInfo, readComponent, readGlb, writeFileAtomic } from "../lib/glb.mjs";
 import { triangles, validatePlayerLod } from "../lib/player-lod.mjs";
@@ -83,21 +83,21 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     // Pin the front of each small pad and the skin beneath it. Otherwise
     // simplification can sink the entire print into the mitten.
     if (!far && Math.abs(x) > .55 && uvs[2*i+1] > .285 && uvs[2*i+1] < .29) locks[i] = 1;
-    // Keep the inner arch, outer ankle and widest toe on the same
-    // two lateral cross sections. Unconstrained edge collapses can
-    // bridge the crotch or erase the turn above the paw at distance.
-    if (far && z > -.125 && z < -.062) {
+    // Preserve the lifted arch separately from the ankle and toe. A
+    // single long edge here can merge the legs again at a distance.
+    if (z > -.125 && z < -.062) {
       if (y > .24 && y < .30 && (Math.abs(x) < .12 || Math.abs(x) > .38)) locks[i] = 1;
       if (Math.abs(y - .125) < .01 && Math.abs(x) > .45) locks[i] = 1;
     }
-    // Hold both sides of the support ring, including the back of the
-    // shoulder. Restrict the lock to the coat tile, away from the folds.
+    if (Math.abs(x) < .07 && Math.abs(z) < .09 && y > .375 && y < .46) locks[i] = 1;
+    // Restrict the torso locks to the coat tile, away from the folds.
     const coat = uvs[2*i] > .875 && uvs[2*i+1] > .285 && uvs[2*i+1] < .425;
     // Protect lower rib and haunch extrema against a long diagonal
-    // flattening the outer silhouette when the far mesh is selected.
-    if (far && coat && Math.abs(z) < .045 && Math.abs(x) > .40 &&
-        (Math.abs(y - .92) < .044 || Math.abs(y - .535) < .038 || Math.abs(y - .675) < .052)) locks[i] = 1;
-    if (far && coat && Math.abs(y - 1.255) < .025 && Math.hypot(x, z + .018) < .49) locks[i] = 1;
+    // flattening the outer silhouette on either reduced mesh.
+    if (coat && Math.abs(z) < .045 && Math.abs(x) > .40 &&
+        (Math.abs(y - .92) < .044 || Math.abs(y - .535) < .038 || Math.abs(y - .715) < .089)) locks[i] = 1;
+    // The shoulder ring supports the scarf on both reduced meshes.
+    if (coat && Math.abs(y - 1.255) < .025 && Math.hypot(x, z + .018) < .49) locks[i] = 1;
     if (far && uvs[2*i+1] > .427 && wrapEdges.some(u => Math.abs(uvs[2*i] - u) < .00001)) {
       const sector = Math.atan2(x, z + .018) * 7 / Math.PI;
       if (Math.abs(sector - Math.round(sector)) < .01) locks[i] = 1;
@@ -121,7 +121,8 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   if (far) {
     // Preserve the fold down the middle of the belly and the top of
     // its UV chart, even when the coat is only a handful of triangles.
-    for (const [x, y] of [[0,.34],[0,.62],[0,.90],[-.22,.92],[.22,.92],[-.28,.66],[.28,.66]]) {
+    for (const [x, dy] of [[0,-.28],[0,0],[0,.28],[-.22,.30],[.22,.30],[-.28,.04],[.28,.04]]) {
+      const y = bibCenterY + dy;
       let best = Infinity, chosen = -1;
       for (let i=0; i<locks.length; i++) {
         if (uvs[2*i] < .935 || uvs[2*i+1] > .425 || positions[3*i+2] < .21) continue;

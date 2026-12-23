@@ -80,7 +80,7 @@ for (const [detail, url] of Object.entries(urls)) {
     const front = (x, y) => sampleSurface(mesh, new Vector3(x, y, 3), new Vector3(0, 0, -1));
     for (let i = 0; i < 12; i++) {
       const angle = i * Math.PI / 6;
-      const at = r => front(r * Math.cos(angle), .624 + r * Math.sin(angle));
+      const at = r => front(r * Math.cos(angle), .778 + r * Math.sin(angle));
       const [red, green, blue] = at(.18);
       assert.ok(red > 225 && green > 195 && blue > 155, detail + " gaps inside the bib");
       assert.ok(at(.28)[1] < 120, detail + " cream leaked past its outline");
@@ -95,7 +95,7 @@ for (const [detail, url] of Object.entries(urls)) {
     const mesh = scene.getObjectByName("ClassicVisitorBody");
     scene.updateMatrixWorld(true);
     const front = (x, y, image) => sampleSurface(mesh, new Vector3(x, y, 5), new Vector3(0, 0, -1), image);
-    const chest = front(0.20, 0.84), forehead = front(0, 2.16);
+    const chest = front(0.31, 0.84), forehead = front(0, 2.16);
     for (const [t, target] of [[0.43, forehead], [0.58, chest], [0.74, forehead], [0.87, chest], [0.96, forehead]]) {
       const { center, across } = brushFrame(t);
       const ring = sampleSurface(mesh, center.addScaledVector(across, 2.5), across.negate());
