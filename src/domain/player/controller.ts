@@ -206,7 +206,6 @@ export class PlayerController {
       }
     }
 
-    let moving = false;
     let walked = false;
     if (!this.seat) {
       if (keyboardMoving) this.clearPath();
@@ -250,8 +249,7 @@ export class PlayerController {
           } else if (++this.pathIndex >= this.path.length) this.clearPath();
         }
       }
-      moving = direction.x !== 0 || direction.z !== 0;
-      if (moving) {
+      if (direction.x !== 0 || direction.z !== 0) {
         const nextX = reachedPoint?.x ?? this.target.x + direction.x * step,
           nextZ = reachedPoint?.z ?? this.target.z + direction.z * step;
         const canX = !this.world.collision(nextX, this.target.z, this.target.y);
@@ -281,7 +279,7 @@ export class PlayerController {
     }
     const animation = choosePlayerAnimation(
       this.seat !== null,
-      moving,
+      walked,
       keys.run,
       this.emote,
       this.pose.anim,

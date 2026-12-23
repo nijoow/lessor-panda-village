@@ -1,6 +1,6 @@
 // Bake the in-place cycles played by the local and remote AnimationMixers.
 // The native stride supplies the horizontal travel that matches world speed.
-import { MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from "three";
+import { Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 import { accessorInfo, readComponent } from "../lib/glb.mjs";
 
 const lateral = new Vector3(1, 0, 0);
@@ -10,7 +10,7 @@ const rotationX = (radians) => new Quaternion().setFromAxisAngle(lateral, radian
 const rad = MathUtils.degToRad;
 
 // Strike, full pad, heel rise, toe-off, recovery, leading heel. Per-phase
-// smoothstep keeps the pad still through the load-bearing middle of stance.
+// tangents preserve the flat part of the stance while the toe rolls through.
 const pitches = {
   RepaWalk: [
     [0, -24],
@@ -43,7 +43,20 @@ function rollAt(keys, phase) {
   const i = keys.findIndex(([end]) => end > phase);
   const [a, start] = keys[i - 1],
     [b, end] = keys[i];
-  return rad(MathUtils.lerp(start, end, MathUtils.smoothstep(phase, a, b)));
+  // Periodic monotone Hermite tangents: pass through intermediate angles
+  // without braking at each key or overshooting the contact extremes.
+  function slope(j) {
+    const [x, y] = keys[j];
+    const [px, py] = keys[j - 1] ?? keys.at(-2);
+    const [nx, ny] = keys[j + 1] ?? keys[1];
+    const left = (y - py) / (x - px + Number(px > x));
+    const right = (ny - y) / (nx - x + Number(nx < x));
+    return left * right <= 0 ? 0 : 2 * left * right / (left + right);
+  }
+  const t = (phase - a) / (b - a);
+  const ease = t * t * (3 - 2 * t);
+  return rad(MathUtils.lerp(start, end, ease)
+    + (b - a) * t * (1 - t) * ((1 - t) * slope(i - 1) - t * slope(i)));
 }
 
 function setWorldOrientation(bone, wanted) {
@@ -115,12 +128,47 @@ function placeFoot(leg, shin, foot, target, rolled) {
   setWorldOrientation(foot, rolled);
 }
 
+const facing = (pitch, yaw, roll) =>
+  new Quaternion().setFromEuler(new Euler(rad(pitch), rad(yaw), rad(roll), "YXZ"));
+
+function carryStride(bones, stride, running) {
+  // Counter the pelvis at the ribs. The chest settles before the head,
+  // while the eyes remain mostly forward even in the running lean.
+  const beat = 2 * stride - (running ? 1.1 : 0);
+  const twist = -Math.cos(stride - .15);
+  setWorldOrientation(bones.get("spine"), facing(
+    (running ? 8.6 : 2.6) + (running ? 1.55 : .95) * Math.cos(beat - .48),
+    (running ? 4.3 : 2.6) * twist,
+    (running ? 1.9 : 2.5) * Math.sin(stride - .27),
+  ));
+  setWorldOrientation(bones.get("head"), facing(
+    (running ? 6.4 : 3.9) + (running ? 1.15 : .78) * Math.cos(beat - 1.16),
+    -(running ? 1.4 : 1.1) * Math.cos(stride - .52),
+    (running ? 1.1 : 1.65) * Math.sin(stride - .68),
+  ));
+}
+
+function restingGesture(bones, phase, waving) {
+  const cycle = phase * Math.PI * 2;
+  const spine = bones.get("spine"), head = bones.get("head");
+  // A quiet inhale lifts the bib. During a greeting the nod follows the paw.
+  const breath = Math.sin(cycle) + .13 * Math.sin(2 * cycle);
+  const lean = Math.sin(phase * Math.PI) ** 2;
+  const nod = Math.sin(Math.PI * MathUtils.clamp((phase - .07) / .39, 0, 1)) ** 2;
+  // Retain the original shoulder frame while the palm faces the visitor.
+  if (!waving) spine.quaternion.multiply(facing(-.92 * breath, .8 * lean, -.62 * breath));
+  head.quaternion.multiply(waving
+    ? facing(3.7 * nod, 2.6 * lean, 2.8 * lean)
+    : facing(1.35 * breath, 3.4 * lean, -2.6 * lean));
+  spine.updateWorldMatrix(false, true);
+}
+
 function swingArm(arm, elbow, hand, phase, side, running) {
   // The upper paw swings opposite its hind paw. The elbow leads on the
   // backswing and the forepaw catches up on the way forward.
-  const wave = phase * 2 * Math.PI + 0.29;
+  const wave = phase * 2 * Math.PI + 0.17;
   const swing = -Math.cos(wave);
-  const upper = rad((running ? -10 : -6) + swing * (running ? 44 : 30));
+  const upper = rad((running ? -10 : -6) + swing * (running ? 40 : 27));
   const bend = rad((running ? 51 : 27) + (running ? 10 : 6) * -Math.cos(wave - 0.48));
   // Begin from bind rotations each time to retain natural axial roll.
   arm.quaternion.copy(arm.userData.rest);
@@ -129,8 +177,8 @@ function swingArm(arm, elbow, hand, phase, side, running) {
   const direction = (pitch, spread) => new Vector3(side * spread, -Math.cos(pitch), Math.sin(pitch));
   // The elbow clears the flank on the backswing; the paw passes nearer the belly going forward.
   const reach = (1 + swing) / 2;
-  aim(arm, elbow, direction(upper, 0.77 - 0.22 * reach));
-  aim(elbow, hand, direction(upper + bend, 0.43 - 0.33 * reach));
+  aim(arm, elbow, direction(upper, 0.68 - 0.19 * reach));
+  aim(elbow, hand, direction(upper + bend, 0.38 - 0.31 * reach));
 }
 
 // Roll about the two actual bone axes, preserving the elbow and wrist
@@ -184,7 +232,7 @@ function restForepaws(bones, clip, phase, walking) {
     if (greeting) rest = 1 - MathUtils.smoothstep(Math.min(phase, 1 - phase), .015, .23);
     if (rest > 0) {
       const breathe = clip === "RepaIdle" ? .023 * breath : 0;
-      for (const [bone, child, spread, depth] of [[arm, elbow, .692, -.090], [elbow, hand, .188, .261]]) {
+      for (const [bone, child, spread, depth] of [[arm, elbow, .55, -.085], [elbow, hand, .145, .246]]) {
         const native = bone.quaternion.clone();
         aim(bone, child, new Vector3(side * spread, -1, depth + breathe + side * .025));
         bone.quaternion.slerp(native, 1 - rest);
@@ -290,7 +338,10 @@ export function bakeVisitorGaits(source) {
       const value = path === "rotation" ? bone.quaternion : path === "translation" ? bone.position : bone.scale;
       const name = json.nodes[ch.target.node].name;
       const tailMotion = walkingOrRunning || clip.name === "RepaIdle" || clip.name === "RepaJump";
+      const upperBody = ((walkingOrRunning || clip.name === "RepaIdle") && (name === "spine" || name === "head"))
+        || (clip.name === "RepaWave" && name === "head");
       const changed = (path === "rotation" && (
+        upperBody ||
         (clip.name !== "RepaJump" && /^(arm|forearm)\./.test(name)) ||
         (tailMotion && name.startsWith("tail.")) ||
         (walkingOrRunning && /^(leg|shin|foot)\./.test(name))
@@ -317,8 +368,13 @@ export function bakeVisitorGaits(source) {
         const running = clip.name === "RepaRun";
         const stance = running ? 0.28 : 0.5;
         const hips = bones.get("hips");
-        let lift =
-          (running ? 0.602 : 0.595) + (0.038 * (1 - Math.cos(4 * Math.PI * (phase - 0.045)))) / 2 - point(hips).y;
+        // Ease down before the extending leg runs out of reach. The exact
+        // two-bone limit below stays as a safety bound, not a hard bounce.
+        const stride = phase * 2 * Math.PI;
+        // Walk tall over the planted paw. The run compresses under load,
+        // then rises through push-off and peaks with both feet in flight.
+        const rise = Math.sin(stride - 2 * Math.PI * (running ? .088 : .48)) ** 2;
+        let lift = (running ? .569 + .087 * rise : .579 + .045 * rise) - point(hips).y;
         const feet = ["L", "R"].map((side) => {
           const bone = (name) => bones.get(name + "." + side);
           const t = (phase + (side === "R" ? 0.5 : 0)) % 1;
@@ -328,11 +384,16 @@ export function bakeVisitorGaits(source) {
           // pad compression centers the interpolation error around the ground.
           const clearance = (running ? 0.075 : 0.088) * Math.sin(Math.PI * swing) ** 2 - (running ? .00032 * MathUtils.smoothstep(t, .06, .14) : .0002);
           const target = footTarget(bone("foot"), soles[side], angle, clearance);
+          if (running && t > stance) {
+            // Fold the leading leg on recovery so it needn't pull the hips
+            // down to reach ahead. Ease to zero velocity at ground contact.
+            const u = (1 - t) / .078;
+            target.y += .064 * u * u * Math.exp(1 - u * u);
+          }
           const rolled = rotationX(angle).multiply(orientation(bone("foot")));
           return { side, bone, t, target, rolled };
         });
         // Keep the original sole targets while the pelvis transfers weight to the supporting leg.
-        const stride = phase * 2 * Math.PI;
         const load = Math.sin(stride);
         const pelvis = new Quaternion().setFromAxisAngle(vertical, rad((running ? 3.5 : 2.8) * Math.cos(stride)));
         pelvis.multiply(new Quaternion().setFromAxisAngle(forward, rad((running ? 1.7 : 2.3) * load)));
@@ -347,15 +408,17 @@ export function bakeVisitorGaits(source) {
         }
         hips.position.y += lift;
         hips.updateWorldMatrix(false, true);
+        carryStride(bones, stride, running);
         swingBrush(bones, phase, clip.name);
         for (const { side, bone, t, target, rolled } of feet) {
           placeFoot(bone("leg"), bone("shin"), bone("foot"), target, rolled);
           swingArm(bone("arm"), bone("forearm"), bone("hand"), t, side === "L" ? -1 : 1, running);
         }
-      } else if (clip.name === "RepaJump") {
-        swingBrush(bones, phase, clip.name);
       } else {
-        if (clip.name === "RepaIdle") swingBrush(bones, phase, clip.name);
+        if (clip.name === "RepaIdle" || clip.name === "RepaWave")
+          restingGesture(bones, phase, clip.name === "RepaWave");
+        if (clip.name === "RepaIdle" || clip.name === "RepaJump")
+          swingBrush(bones, phase, clip.name);
       }
       if (clip.name !== "RepaJump") restForepaws(bones, clip.name, phase, walkingOrRunning);
       for (const ch of channels.filter((ch) => ch.changed)) {

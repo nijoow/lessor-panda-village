@@ -133,6 +133,11 @@ test("the rump and brush share a closed skin, with tapered hips and round hind p
       return section;
     };
     const middle=sectionAt(.92), hip=sectionAt(.63), ankle=sectionAt(.26), sole=sectionAt(.12);
+    const waistWidths = [.55, .59, .63, .67, .71, .75].map(y => width(sectionAt(y)));
+    for (let i = 1; i < waistWidths.length; i++) {
+      assert.ok(Math.abs(waistWidths[i] - waistWidths[i - 1]) < .04,
+        detail + " has a sudden ledge at the top of the thigh");
+    }
     assert.ok(width(ankle)<width(hip)*.90, detail+" haunch should taper into the ankle");
     assert.ok(width(sole)>width(ankle)*1.04, detail+" paws must support the narrower ankle");
     for (const side of [-1,1]) {
@@ -393,5 +398,42 @@ test("the end of the striped brush follows its base with a measurable delay", as
     assert.ok(lag >= 2 && lag < 14);
     const sweep = Math.max(...motion[1]) - Math.min(...motion[1]);
     assert.ok(sweep > 0.35, `${name}: brush tip swept ${sweep.toFixed(3)} model units`);
+  }
+});
+
+test("each stride transfers weight smoothly, counter-rotates the shoulders and steadies the gaze", async () => {
+  const { scene, animations } = await loadPlayerRig(modelUrls.near);
+  const mixer = new AnimationMixer(scene);
+  const feet = weightedFeet(scene);
+  const bone = name => scene.getObjectByName(name);
+  const position = name => bone(name).getWorldPosition(new Vector3());
+  const yaw = name => new Vector3(0, 0, 1).applyQuaternion(bone(name).getWorldQuaternion(new Quaternion())).x;
+  for (const name of ["RepaWalk", "RepaRun"]) {
+    const clip = animations.find(c => c.name === name);
+    const heights = [], air = [], ribTurn = [], gaze = [];
+    let counter = 0;
+    mixer.stopAllAction();
+    mixer.clipAction(clip).play();
+    for (let i = 0; i < 80; i++) {
+      mixer.setTime(clip.duration * i / 80);
+      scene.updateMatrixWorld(true);
+      heights.push(position("hips").y);
+      air.push(Math.min(...soleHeights(feet)));
+      ribTurn.push(Math.abs(yaw("spine")));
+      gaze.push(Math.abs(yaw("head")));
+      counter += yaw("spine") * yaw("hips");
+    }
+    assert.ok(counter < 0, "shoulders and pelvis should turn in opposition");
+    assert.ok(Math.max(...gaze) < Math.max(...ribTurn) * 0.65);
+    const bounce = Math.max(...heights) - Math.min(...heights);
+    assert.ok(bounce > .03 && bounce < .10);
+    for (const [i, y] of heights.entries()) {
+      const acceleration = heights[(i + 79) % 80] + heights[(i + 1) % 80] - 2 * y;
+      assert.ok(Math.abs(acceleration) < .0018, name + " sudden dip or loop pop at " + i);
+    }
+    if (name === "RepaRun") {
+      assert.ok(air[heights.indexOf(Math.max(...heights))] > .008, "rise into flight after pushing off");
+      assert.ok(air[heights.indexOf(Math.min(...heights))] < .001, "absorb the landing on a planted paw");
+    }
   }
 });

@@ -109,13 +109,14 @@ test('the active visitor moves at the authored speed with one footstep per half-
   }
 });
 
-test("blocked motion does not produce footsteps", () => {
+test("a blocked visitor rests instead of stepping in place", () => {
   const player = playerHarness({ collision: () => true });
   player.input.keys.forward = true;
   for (let i = 0; i < 200; i++) {
     const result = player.tick();
     assert.equal(result.pose.x, 0);
     assert.equal(result.pose.z, 0);
+    assert.equal(result.pose.anim, PLAYER_ANIM.IDLE);
     assert.equal(
       result.events.filter((event) => event.kind === "footstep").length,
       0,

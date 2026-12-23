@@ -81,7 +81,14 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
     for (const track of original.tracks) {
       const copy = tracks.get(track.name);
       assert.ok(copy, `${clip.name}: missing ${track.name}`);
-      assert.deepEqual(copy.times, track.times);
+      const articulated = /^(spine|head)\.quaternion$/.test(track.name);
+      const stride = /^Repa(Walk|Run)$/.test(clip.name);
+      const upperBody = (articulated && (stride || clip.name === "RepaIdle"))
+        || (clip.name === "RepaWave" && track.name === "head.quaternion");
+      if (articulated && stride) {
+        assert.deepEqual(copy.times, tracks.get("hips.position").times);
+        assert.ok(copy.times.length > 2);
+      } else assert.deepEqual(copy.times, track.times);
       const visitorStride = /^Repa(Walk|Run)$/.test(clip.name) &&
         /^(?:hips\.(?:position|quaternion)|(?:(?:leg|shin|foot|arm|forearm)[LR]|tail0[123])\.quaternion)$/.test(track.name);
       const visitorRestingArm = /^Repa(Idle|Wave|Sit|SitDown|StandUp)$/.test(clip.name) &&
@@ -96,7 +103,7 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
         for (let i=0; i<copy.values.length;i++) assert.ok(Math.abs(copy.values[i]-0.76*track.values[i]) < 1e-6);
       } else if (/^(forearm|hand)[LR]\.position$/.test(track.name)) {
         for (let i=0; i<copy.values.length; i++) assert.ok(Math.abs(copy.values[i]-0.78*track.values[i])<1e-6);
-      } else if (visitorStride || visitorRestingArm || visitorBrush || visitorStance) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
+      } else if (upperBody || visitorStride || visitorRestingArm || visitorBrush || visitorStance) assert.notDeepEqual(copy.values, track.values, `${clip.name} uses visitor-specific ${track.name}`);
       else assert.deepEqual(copy.values, track.values);
     }
   }
@@ -114,4 +121,13 @@ test("the classic visitor keeps its native actions and a grounded articulated ga
   assert.equal(seated.tailVertexSamplesInsideBoard, 0);
   const residentSeat = measureBench(repa.scene, repa.animations.find(clip => clip.name === "RepaSit"), "repa", 21);
   assert.ok(seated.xSpan[0] > residentSeat.xSpan[1], "seated visitor and Repa stay apart");
+});
+
+test("the bag strap follows the rib cage at rest, at full speed and during a greeting", async () => {
+  const { scene, animations } = await loadPlayerRig(current.urls[0]);
+  for (const clip of animations.filter(c => /^Repa(Idle|Run|Wave)$/.test(c.name))) {
+    const strap = measureChestStrap(scene, clip, 20);
+    assert.equal(strap.visible, strap.samples, clip.name + " buried the webbing");
+    assert.ok(strap.frontSurfaceGap[1] < .035, clip.name + " strap floats above the chest");
+  }
 });

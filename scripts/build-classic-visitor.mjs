@@ -215,6 +215,28 @@ mesh.name = "Classic red panda";
 json.nodes.find((n) => n.mesh === 0).name = "ClassicVisitorBody";
 json.asset.extras = { visitorSource: "classic-plush", headSource: manifest.player.sources.base, motionSource: "repa-quality" };
 
+// The original walk/run hold the spine and head on two static keys.
+// Give these rotations the same clock as the feet before baking motion.
+for (const clip of json.animations.filter(a => /^Repa(Walk|Run)$/.test(a.name))) {
+  const rotation = name => clip.channels.find(ch =>
+    ch.target.path === "rotation" && ch.target.node === id(name));
+  const clock = clip.samplers[rotation("hips").sampler].input;
+  for (const name of ["spine", "head"]) {
+    const track = clip.samplers[rotation(name).sampler];
+    const output = json.accessors[track.output];
+    if (output.count !== 2 || track.interpolation !== "STEP") {
+      throw Error("Expected a static visitor " + name + " rotation");
+    }
+    const values = accessorInfo(rig, track.output);
+    const rest = Array.from({ length: 4 }, (_, i) => readComponent(values, 0, i));
+    track.input = clock;
+    track.interpolation = "LINEAR";
+    output.count = json.accessors[clock].count;
+    const keys = Float32Array.from({ length: 4 * output.count }, (_, i) => rest[i % 4]);
+    changed.set(output.bufferView, Buffer.from(keys.buffer));
+  }
+}
+
 let size = 0;
 const chunks = [];
 for (const [i, view] of json.bufferViews.entries()) {

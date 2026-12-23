@@ -115,13 +115,20 @@ export const usePlayerController = (
       },
     });
     const { pose } = frame;
+    // Match the rendered stride to the smoothed travel, including a short
+    // tap or a glancing slide along a fence. Never speed up a jump or emote.
+    const dt = Math.min(delta, PLAYER_MOTION.maxDelta);
+    const travel = Math.hypot(pose.x - group.current.position.x, pose.z - group.current.position.z);
+    const pace = frame.walked && speeds && dt > 0 && pose.y <= 0.06
+      ? Math.min(1.15, travel / (dt * (keys.run ? speeds.run : speeds.walk)))
+      : 1;
     group.current.position.set(pose.x, pose.y + (village ? walkSurfaceHeight(pose.x, pose.z) : 0), pose.z);
     group.current.rotation.set(0, pose.ry, 0);
     group.current.updateMatrixWorld();
     animation.playAction(
       frame.animation.anim,
       frame.animation.fade,
-      1,
+      pace,
       pose.y > 0.06,
     );
     interactions.setSitting(frame.sitting);

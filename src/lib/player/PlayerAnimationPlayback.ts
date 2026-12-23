@@ -17,9 +17,9 @@ export class PlayerAnimationPlayback {
   private current: PlayerAnimType | null = null;
   private playing: AnimationAction | null = null;
   private transitionTarget: AnimationAction | null = null;
-  private readonly residentActions = new Map<AnimationAction, number>();
-  private residentFadeTime = 0;
-  private residentFadeDuration = 0;
+  private readonly blendWeights = new Map<AnimationAction, number>();
+  private fadeTime = 0;
+  private fadeDuration = 0;
   private readonly sitDownDuration: number;
 
   constructor(
@@ -41,7 +41,7 @@ export class PlayerAnimationPlayback {
       this.mixer.stopAllAction();
       this.mixer.uncacheRoot(this.mixer.getRoot());
     }
-    this.residentActions.clear();
+    this.blendWeights.clear();
     this.mixer = null;
     this.requested = null;
     this.current = null;
@@ -49,13 +49,28 @@ export class PlayerAnimationPlayback {
     this.transitionTarget = null;
   };
 
+  // Retarget the whole pose, including any partially faded actions. Restarting
+  // two independent Three fades here can briefly restore the bind pose.
+  private blendTo(action: AnimationAction, duration: number) {
+    const blend = this.playing !== null && duration > 0;
+    this.fadeTime = 0;
+    this.fadeDuration = blend ? duration : 0;
+    for (const previous of this.blendWeights.keys()) {
+      if (blend) this.blendWeights.set(previous, previous.getEffectiveWeight());
+      else previous.stop();
+    }
+    if (!blend) this.blendWeights.clear();
+    const from = this.blendWeights.get(action) ?? 0;
+    this.blendWeights.set(action, from);
+    action.reset().setEffectiveWeight(blend ? from : 1).play();
+    this.playing = action;
+  }
+
   private finishTransition = ({ action }: { action: AnimationAction }) => {
     if (action !== this.playing || !this.transitionTarget) return;
     const next = this.transitionTarget;
     this.transitionTarget = null;
-    action.fadeOut(0.12);
-    next.reset().setLoop(LoopRepeat, Infinity).fadeIn(0.12).play();
-    this.playing = next;
+    this.blendTo(next, 0.12);
   };
 
   play = (
@@ -76,9 +91,7 @@ export class PlayerAnimationPlayback {
     }
     const locomotion = (action: PlayerAnimType | 'airborne' | null) =>
       action === PLAYER_ANIM.WALK || action === PLAYER_ANIM.RUN;
-    const phase = this.profile.phaseMatchedLocomotion
-      && locomotion(this.requested) && locomotion(key) && this.playing
-      ? (this.playing.time / this.playing.getClip().duration) % 1 : 0;
+    const changingPace = this.profile.phaseMatchedLocomotion && locomotion(this.requested) && locomotion(key);
     const clipName = key === 'airborne'
       ? this.profile.airborneClip
       : resolveModelClip(this.profile, name);
@@ -88,6 +101,7 @@ export class PlayerAnimationPlayback {
     if (!clip) {
       // Unsupported motion must stop idle instead of claiming to walk or sit.
       mixer.stopAllAction();
+      this.blendWeights.clear();
       this.current = null;
       this.playing = null;
       return;
@@ -103,35 +117,39 @@ export class PlayerAnimationPlayback {
         transitionName = this.profile.transitions?.stand;
     }
     const transition = this.clips.find((candidate) => candidate.name === transitionName);
-    this.playing?.fadeOut(fade);
     next.setEffectiveTimeScale(timeScale);
     next.clampWhenFinished = key === 'airborne';
     next.setLoop(key === 'airborne' ? LoopOnce : LoopRepeat, Infinity);
     if (transition) {
       const enter = mixer.clipAction(transition);
       enter.clampWhenFinished = true;
-      enter.reset().setLoop(LoopOnce, 1).fadeIn(0.12).play();
-      this.playing = enter;
+      enter.setLoop(LoopOnce, 1);
+      this.blendTo(enter, 0.12);
       this.transitionTarget = next;
     } else {
-      next.reset().fadeIn(fade).play();
-      next.time = phase * clip.duration;
-      this.playing = next;
+      // Preserve a still-visible clip on a quick reversal. A fresh pace
+      // change starts on the same foot even though the cycles differ in length.
+      const phase = changingPace && this.playing
+        ? (this.playing.time / this.playing.getClip().duration) % 1 : 0;
+      const start = this.blendWeights.has(next) && key !== "airborne" && fade > 0
+        ? next.time : phase * clip.duration;
+      this.blendTo(next, fade);
+      next.time = start;
     }
     this.current = name;
   };
 
   update(delta: number) {
-    if (this.residentFadeTime < this.residentFadeDuration) {
-      this.residentFadeTime = Math.min(this.residentFadeDuration, this.residentFadeTime + delta);
-      const t = this.residentFadeTime / this.residentFadeDuration;
+    if (this.fadeTime < this.fadeDuration) {
+      this.fadeTime = Math.min(this.fadeDuration, this.fadeTime + delta);
+      const t = this.fadeTime / this.fadeDuration;
       const weight = t * t * (3 - 2 * t);
-      for (const [action, from] of this.residentActions) {
+      for (const [action, from] of this.blendWeights) {
         const target = action === this.playing ? 1 : 0;
         action.setEffectiveWeight(from + (target - from) * weight);
         if (target === 0 && t === 1) {
           action.stop();
-          this.residentActions.delete(action);
+          this.blendWeights.delete(action);
         }
       }
     }
@@ -153,7 +171,7 @@ export class PlayerAnimationPlayback {
       : this.clips.find(candidate => candidate.name === clipName);
     if (!clip || clip.duration <= 0) {
       mixer.stopAllAction();
-      this.residentActions.clear();
+      this.blendWeights.clear();
       this.playing = this.current = this.requested = null;
       return false;
     }
@@ -161,21 +179,9 @@ export class PlayerAnimationPlayback {
     const changed = this.playing !== action;
     const baseRate = this.profile.timescales?.[name] ?? PLAYER_ANIM_TIMESCALE[name] ?? 1;
     if (changed || resume) {
-      const fade = this.playing && !resume;
-      this.residentFadeTime = 0;
-      this.residentFadeDuration = fade ? (this.current === PLAYER_ANIM.WAVE ? 0.38 : 0.2) : 0;
-      // Retarget from the actual weights, including an interrupted incoming clip.
-      for (const previous of this.residentActions.keys()) {
-        if (fade) this.residentActions.set(previous, previous.getEffectiveWeight());
-        else previous.stop();
-      }
-      if (!fade) this.residentActions.clear();
-      const from = this.residentActions.get(action) ?? 0;
-      this.residentActions.set(action, from);
-      action.reset().setEffectiveWeight(fade ? from : 1).play();
+      this.blendTo(action, resume ? 0 : this.current === PLAYER_ANIM.WAVE ? 0.38 : 0.2);
       action.clampWhenFinished = !!transfer;
       action.setLoop(transfer ? LoopOnce : LoopRepeat, transfer ? 1 : Infinity);
-      this.playing = action;
       this.current = this.requested = name;
     }
     action.setEffectiveTimeScale(baseRate * (Number.isFinite(pace) ? Math.max(0, pace) : 1));
