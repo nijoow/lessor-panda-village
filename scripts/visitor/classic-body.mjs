@@ -62,13 +62,13 @@ export const neckY = waistY + upperTorsoScale * (originalNeckY - waistY);
 // without pushing the haunch off its bench support.
 const sections = [
   // height, half width, front, back
-  [.503, .055, .012, -.111],
-  [.543, .230, .133, -.216],
-  [.600, .412, .246, -.318],
-  [.708, .426, .304, -.377],
-  [.817, .459, .338, -.398],
-  [.963, .450, .332, -.387],
-  [1.08, .423, .322, -.362],
+  [.468, .072, .044, -.117],
+  [.525, .290, .180, -.224],
+  [.602, .406, .292, -.313],
+  [.710, .479, .358, -.376],
+  [.812, .483, .378, -.398],
+  [.930, .462, .368, -.389],
+  [1.08, .420, .331, -.362],
   [1.19, .383, .319, -.341],
   [1.28, .359, .307, -.343],
   [1.38, .303, .243, -.284],
@@ -125,17 +125,19 @@ function sculpt(x, y, z, detail) {
   // support path fixed through the walking and seated poses.
   const bell = (v,width) => Math.exp(-((v/width)**2));
   const sideEase = smooth(.235,.395,Math.abs(x)) * (1-smooth(.51,.61,Math.abs(x))) *
-    smooth(-.44,-.245,z) * (1-smooth(.77,.85,y));
-  const hip = .062*bell(y-.682,.176) + .030*bell(y-.532,.096);
-  const ankle = .042*bell(y-.264,.113) + .016*bell(y-.396,.108);
+    smooth(-.44,-.245,z) * (1-smooth(.68,.92,y));
+  // The pelvis already carries most of the width. Blend the outer thigh
+  // into that curve without a second bulge at the waist.
+  const hip = .031*bell(y-.641,.178);
+  const ankle = .049*bell(y-.268,.105) + .020*bell(y-.389,.090);
   const bindX = x;
-  x -= Math.sign(x)*sideEase*(hip-ankle-.010*bell(y-.415,.072));
+  x -= Math.sign(x)*sideEase*(hip-ankle-.013*bell(y-.415,.082));
   const trunk = torso(x, y, z);
   const right = Math.abs(x);
   // Paired thighs lead away from the pelvis at a slight angle. Their
   // outer curve is separate from both the belly and the planted paws.
   const reach = smooth(.23,.66,y);
-  const upper = ellipsoid(right-(.282-.088*reach),y-.478,z+.006,.204,.221,.227);
+  const upper = ellipsoid(right-(.282-.088*reach),y-.478,z+.008,.217,.238,.235);
   const lower = ellipsoid(right-.271,y-.307,z+.092,.16,.193,.165);
   const leg = union(upper,lower,unionShare(upper,lower,.118),.118);
   const px = right-.27, pz = z+.105;
@@ -153,8 +155,8 @@ function sculpt(x, y, z, detail) {
   }
   const hp = unionShare(leg, paw, 0.084),
     limb = union(leg, paw, hp, 0.084);
-  const hl = unionShare(trunk, limb, .110),
-    fur = union(trunk, limb, hl, .110);
+  const hl = unionShare(trunk, limb, .155),
+    fur = union(trunk, limb, hl, .155);
   const brush = z < 0.055 ? brushSample(bindX, y, z) : { t: 0, distance: 3 };
   const ht = unionShare(fur, brush.distance, 0.205);
   const body = union(fur, brush.distance, ht, 0.205);
@@ -170,7 +172,8 @@ function sculpt(x, y, z, detail) {
 
 function furAt(x, y, z, d) {
   const t = d.t;
-  const base = 0.326 + 0.083 * smooth(0.29, 1.24, y);
+  const belly = Math.exp(-((x * x / .12) + ((y - .78) ** 2 / .094))) * smooth(.10, .31, z);
+  const base = 0.326 + 0.083 * smooth(0.29, 1.24, y) + .052 * belly;
   const toes = smooth(0.035, 0.145, z + 0.105) * (1 - smooth(0.13, 0.24, y));
   const leg = 0.215 + 0.088 * smooth(.124, .525, y) + .126 * toes - 0.085 * d.groove;
   const cocoa = MathUtils.lerp(MathUtils.lerp(base, leg, d.limb),
@@ -268,7 +271,9 @@ export function buildClassicBody(jointNames) {
         const saddle = MathUtils.lerp(1, medial, smooth(.158, .316, p.y));
         const limb = d.limb * (1 - smooth(.37, .725, p.y)) * saddle;
         const back = 1 - limb - brush,
-          chest = smooth(0.75, 1.12, p.y);
+          // The webbing rides on the upper ribs. Let the front of the coat
+          // turn with it while keeping the rear seat planted on the pelvis.
+          chest = smooth(.605, .974 - .126 * smooth(-.24, .22, p.z), p.y);
         const foot = 1 - smooth(.18, .315, p.y),
           thigh = smooth(.206, .502, p.y);
         const leg = hind[Number(p.x > 0)],

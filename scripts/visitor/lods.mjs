@@ -95,7 +95,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     // Protect lower rib and haunch extrema against a long diagonal
     // flattening the outer silhouette when the far mesh is selected.
     if (far && coat && Math.abs(z) < .056 && Math.abs(x) > .40 &&
-        (Math.abs(y - .92) < .044 || Math.abs(y - .50) < .045)) locks[i] = 1;
+        (Math.abs(y - .92) < .044 || Math.abs(y - .50) < .045 || Math.abs(y - .675) < .052)) locks[i] = 1;
     if (far && coat && Math.abs(y - 1.255) < .052 && Math.hypot(x, z + .018) < .49) locks[i] = 1;
     if (far && uvs[2*i+1] > .427 && wrapEdges.some(u => Math.abs(uvs[2*i] - u) < .00001)) {
       const sector = Math.atan2(x, z + .018) * 7 / Math.PI;
