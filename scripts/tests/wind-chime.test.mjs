@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadSource } from "./helpers/load-source.mjs";
 
-const { villageGust, bellStrike, bellVolume } = loadSource("src/domain/windChime.ts");
+const { villageGust, bellStrike, bellVolume, pendulumAngle } = loadSource("src/domain/windChime.ts");
 const { WIND_CHIME } = loadSource("src/constants/world/village.ts");
 
 test("one strike on each rising gust, independent of display refresh rate", () => {
@@ -13,6 +13,7 @@ test("one strike on each rising gust, independent of display refresh rate", () =
       if (!bellStrike((i - 1) / hz, t)) continue;
       assert.ok(villageGust(t) > 0.4 && villageGust(t) < villageGust(t + 0.1));
       if (strikes.length) assert.ok(t - strikes.at(-1) >= 15);
+      assert.ok(pendulumAngle(t) > 0.38, "strike follows the pendulum");
       strikes.push(t);
     }
     assert.equal(strikes.length, 10);
