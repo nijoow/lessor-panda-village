@@ -80,6 +80,9 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
     if (positions[i * 3 + 1] <= soleY + 0.002) locks[i] = 1;
     const x = positions[3*i], y = positions[3*i+1], z = positions[3*i+2];
     if (isSeatContact(x, y, z)) locks[i] = 1;
+    // Pin the front of each small pad and the skin beneath it. Otherwise
+    // simplification can sink the entire print into the mitten.
+    if (!far && Math.abs(x) > .55 && uvs[2*i+1] > .285 && uvs[2*i+1] < .29) locks[i] = 1;
     // Keep the inner arch, outer ankle and widest toe on the same
     // two lateral cross sections. Unconstrained edge collapses can
     // bridge the crotch or erase the turn above the paw at distance.
@@ -87,16 +90,14 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
       if (y > .24 && y < .30 && (Math.abs(x) < .12 || Math.abs(x) > .38)) locks[i] = 1;
       if (Math.abs(y - .125) < .01 && Math.abs(x) > .45) locks[i] = 1;
     }
-    // The inner toe grooves must remain distinct when the sole is reduced to a few rings.
-    if (far && y < soleY+0.078 && Math.abs(Math.abs(x)-0.266)<0.068 && z>0.020 && z<0.122) locks[i] = 1;
     // Hold both sides of the support ring, including the back of the
     // shoulder. Restrict the lock to the coat tile, away from the folds.
     const coat = uvs[2*i] > .875 && uvs[2*i+1] > .285 && uvs[2*i+1] < .425;
     // Protect lower rib and haunch extrema against a long diagonal
     // flattening the outer silhouette when the far mesh is selected.
-    if (far && coat && Math.abs(z) < .056 && Math.abs(x) > .40 &&
-        (Math.abs(y - .92) < .044 || Math.abs(y - .50) < .045 || Math.abs(y - .675) < .052)) locks[i] = 1;
-    if (far && coat && Math.abs(y - 1.255) < .052 && Math.hypot(x, z + .018) < .49) locks[i] = 1;
+    if (far && coat && Math.abs(z) < .045 && Math.abs(x) > .40 &&
+        (Math.abs(y - .92) < .044 || Math.abs(y - .535) < .038 || Math.abs(y - .675) < .052)) locks[i] = 1;
+    if (far && coat && Math.abs(y - 1.255) < .025 && Math.hypot(x, z + .018) < .49) locks[i] = 1;
     if (far && uvs[2*i+1] > .427 && wrapEdges.some(u => Math.abs(uvs[2*i] - u) < .00001)) {
       const sector = Math.atan2(x, z + .018) * 7 / Math.PI;
       if (Math.abs(sector - Math.round(sector)) < .01) locks[i] = 1;
@@ -118,6 +119,17 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
   // A plain-colored forearm still needs vertices driven by its own joint after decimation.
   for (const { vertices } of indicesByJoint.values()) for (const i of vertices) locks[i]=1;
   if (far) {
+    // Preserve the fold down the middle of the belly and the top of
+    // its UV chart, even when the coat is only a handful of triangles.
+    for (const [x, y] of [[0,.34],[0,.62],[0,.90],[-.22,.92],[.22,.92],[-.28,.66],[.28,.66]]) {
+      let best = Infinity, chosen = -1;
+      for (let i=0; i<locks.length; i++) {
+        if (uvs[2*i] < .935 || uvs[2*i+1] > .425 || positions[3*i+2] < .21) continue;
+        const error = (positions[3*i] - x)**2 + (positions[3*i+1] - y)**2;
+        if (error < best) { best = error; chosen = i; }
+      }
+      if (chosen >= 0) locks[chosen] = 1;
+    }
     // Keep a few points around each cross-section of the welded brush, including the root.
     for (const t of [0.21,0.32,0.44,0.55,0.66,0.77,0.87,0.92,0.955,0.978,0.99]) {
       const { center, tangent, across, up } = brushFrame(t);
@@ -156,7 +168,7 @@ async function reduceGeometry(io, bytes, { name, ratio, error }) {
       const angle = degrees * Math.PI / 180;
       const height = i => Math.cos(angle) * positions[3 * i + 1] - Math.sin(angle) * positions[3 * i + 2];
       const floor = Math.min(...pad.map(height));
-      for (const i of pad) if (height(i) <= floor + .00025) locks[i] = 1;
+      for (const i of pad) if (height(i) <= floor + .00005) locks[i] = 1;
     }
   }
   const indices = Uint32Array.from(primitive.getIndices().getArray());

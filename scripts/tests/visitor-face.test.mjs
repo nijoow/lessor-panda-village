@@ -73,6 +73,23 @@ for (const [detail, url] of Object.entries(urls)) {
     assert.ok(scarf[0] > 150 && scarf[0] > 2.4 * scarf[1], "red triangular neckerchief");
   });
 
+  test(`the ${detail} visitor has a round cream bib and separate chocolate paws`, async () => {
+    const { scene } = await loadPlayerRig(url);
+    const mesh = scene.getObjectByName("ClassicVisitorBody");
+    scene.updateMatrixWorld(true);
+    const front = (x, y) => sampleSurface(mesh, new Vector3(x, y, 3), new Vector3(0, 0, -1));
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      const at = r => front(r * Math.cos(angle), .624 + r * Math.sin(angle));
+      const [red, green, blue] = at(.18);
+      assert.ok(red > 225 && green > 195 && blue > 155, detail + " gaps inside the bib");
+      assert.ok(at(.28)[1] < 120, detail + " cream leaked past its outline");
+    }
+    for (const x of [-.275, .275]) {
+      assert.ok(front(x, .14)[0] + 15 < front(x, .55)[0], "rounded foot reads against the belly");
+    }
+  });
+
   test(`the ${detail} visitor keeps its shared tail pigments, iris and satin nose on the rendered surfaces`, async () => {
     const { scene } = await loadPlayerRig(url);
     const mesh = scene.getObjectByName("ClassicVisitorBody");
@@ -103,14 +120,16 @@ test("the presenting paw exposes three finger pads and a palm in the near and me
   mixer.clipAction(wave).play();
   mixer.setTime(wave.duration * .38);
   scene.updateMatrixWorld(true);
-  // Probe the visible pigment at the crest of the wave before the whole-model ground offset.
+  // Probe between the new pads as well as their centres. At the wave crest
+  // the thumb-side edge must not merge into a single peach blob.
   for (const level of ["near", "medium"]) {
     if (level === "medium") mesh.geometry = (await loadPlayerRig(urls.medium)).scene.getObjectByName(mesh.name).geometry;
     const sample = (x, y) => sampleSurface(mesh, new Vector3(x, y, 5), new Vector3(0, 0, -1));
-    const cocoa = sample(.787, 1.376);
-    for (const [x, y] of [[.758, 1.413], [.813, 1.410], [.854, 1.373], [.789, 1.324]]) {
+    const cocoa = sample(.798, 1.312);
+    assert.ok(cocoa[0] < 125, level + " palm has a dark gap between the pads");
+    for (const [x, y] of [[.744, 1.364], [.822, 1.352], [.873, 1.292], [.767, 1.246]]) {
       const pad = sample(x, y);
-      assert.ok(pad[0] > cocoa[0] + 30 && pad[1] > cocoa[1] + 20, level + " paw pad at " + x);
+      assert.ok(pad[0] > 220 && pad[0] > cocoa[0] + 100 && pad[1] > cocoa[1] + 70, level + " paw pad at " + x);
     }
   }
 });

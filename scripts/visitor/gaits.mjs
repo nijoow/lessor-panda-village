@@ -188,7 +188,7 @@ function relaxPalm(arm, elbow, hand, side, amount) {
   const axis = point(hand).sub(point(elbow)).normalize();
   const project = v => v.addScaledVector(axis, -v.dot(axis)).normalize();
   const palm = project(hand.userData.pad.clone().applyQuaternion(orientation(hand)));
-  const inward = project(new Vector3(-side, 0, .075));
+  const inward = project(new Vector3(-side, 0, -.48));
   const roll = amount * Math.atan2(axis.dot(palm.clone().cross(inward)), palm.dot(inward));
   const upper = point(elbow).sub(point(arm)).normalize();
   const forearm = new Quaternion().setFromAxisAngle(axis, roll).multiply(orientation(elbow));
@@ -212,7 +212,7 @@ function clearFlank(arm, hand, spine, side, walking, seated) {
     // as individual vertices pass the horizontal plane.
     const weight = MathUtils.smoothstep(drop, 0, .20);
     const depth = Math.max(0, p.z + .018);
-    const radius = (walking ? .589 : .552) + .033 * seated - .86 * depth * depth;
+    const radius = (walking ? .499 : .450) + .033 * seated - .86 * depth * depth;
     lift = Math.max(lift, weight * (radius - side * p.x) / Math.max(drop, .12));
   }
   if (lift > 0) {
@@ -232,7 +232,7 @@ function restForepaws(bones, clip, phase, walking) {
     if (greeting) rest = 1 - MathUtils.smoothstep(Math.min(phase, 1 - phase), .015, .23);
     if (rest > 0) {
       const breathe = clip === "RepaIdle" ? .023 * breath : 0;
-      for (const [bone, child, spread, depth] of [[arm, elbow, .55, -.085], [elbow, hand, .145, .246]]) {
+      for (const [bone, child, spread, depth] of [[arm, elbow, .435, -.05], [elbow, hand, .082, .253]]) {
         const native = bone.quaternion.clone();
         aim(bone, child, new Vector3(side * spread, -1, depth + breathe + side * .025));
         bone.quaternion.slerp(native, 1 - rest);
