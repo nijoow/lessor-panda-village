@@ -48,6 +48,8 @@ const migrations = [
   "allow_profile_upsert_conflict_target.sql",
   "preserve_world_traces_and_public_snapshot.sql",
   "preserve_snapshot_color_mapping.sql",
+  "create_wind_chime_leaves.sql",
+  "retire_wind_chime_leaves.sql",
 ].map((suffix) => {
   const matches = migrationFiles.filter((file) => file.endsWith(`_${suffix}`));
   assert.equal(
@@ -275,11 +277,28 @@ try {
     from generate_series(1, 51) as i`,
     [A],
   );
-  for (const file of migrations.slice(baseMigrationCount)) {
+  for (const file of migrations.slice(baseMigrationCount, -1)) {
     await db.exec(await readFile(resolve(migrationsDirectory, file), "utf8"));
     console.log(`MIGRATED ${file}`);
   }
 
+  await test("retire only the chime table and guard against unexpected new decorations", async () => {
+    const sql = await readFile(resolve(migrationsDirectory, migrations.at(-1)), "utf8");
+    const insert = () => db.query(
+      "insert into public.wind_chime_leaves (id, author_id, leaf_id) values ($1, $2, 'bamboo')",
+      [requestId(), A],
+    );
+    await insert();
+    await insert();
+    await rejects(() => db.exec(sql), "P0001");
+    const { rows } = await db.query("select id from public.wind_chime_leaves");
+    assert.equal(rows.length, 2);
+    await db.query("delete from public.wind_chime_leaves where id = $1", [rows[0].id]);
+    await db.exec(sql);
+    const after = await db.query("select to_regclass('public.wind_chime_leaves') as chime");
+    assert.equal(after.rows[0].chime, null);
+    assert.equal((await getTrace(legacyId)).id, legacyId);
+  });
   await test("all migrations apply; legacy snapshot backfill preserves rows", async () => {
     const row = await getTrace(legacyId);
     assert.equal(row.author_nickname, "옛이름");

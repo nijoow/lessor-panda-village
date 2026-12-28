@@ -126,5 +126,6 @@ export const useGlobalWorld = () => {
     entryError,
     enterWorld,
     reconnect,
+    canReconnect: Boolean(supabase),
   };
 };

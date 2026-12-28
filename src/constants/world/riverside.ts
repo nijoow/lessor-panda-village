@@ -1,5 +1,5 @@
 import { RIVER_BENCH } from "./riverWalk";
-import { placePandaHouse } from "./house";
+import { WORKSHOP_HOUSE } from "./workshop";
 import { ZoneLayout } from "./types";
 
 /**
@@ -54,7 +54,7 @@ export const RIVERSIDE: ZoneLayout = {
   ],
 
   // 입구에서 왼쪽 벚꽃, 정면의 적갈색 기와와 붉은 우체통, 오른쪽 다리가 보인다.
-  houses: [{ ...placePandaHouse(-43.6, 37.5, 4, 3 * Math.PI / 4), roof: "terracotta" }],
+  houses: [WORKSHOP_HOUSE],
   landmarkTrees: [{ x: -46, y: 3.78, z: 43.1, scale: 4, rotation: 0.5, radius: 1.1 }],
 
   trees: [
@@ -75,7 +75,7 @@ export const RIVERSIDE: ZoneLayout = {
   ],
 
   lanterns: [
-    { x: -19, z: 28, radius: 0.6 },
+    { x: -19, z: 26, radius: 0.6 },
     { x: -29, z: 30.5, radius: 0.6 },
     { x: -38.5, z: 26, radius: 0.6 },
   ],
@@ -88,11 +88,11 @@ export const RIVERSIDE: ZoneLayout = {
     { pos: [-22.5, 0, 27.5], color: "#a78bfa" },
     { pos: [-24, 0, 31.5], color: "#f9ca24" },
     { pos: [-27.5, 0, 26], color: "#ff6b8a" },
-    { pos: [-28, 0, 33], color: "#ffb347" },
+    { pos: [-27.1, 0, 34.7], color: "#ffb347" },
     { pos: [-37.1, 0, 29.6], color: "#a78bfa" },
     { pos: [-40, 0, 31], color: "#ff99cc" },
     { pos: [-41.5, 0, 22.5], color: "#f9ca24" },
-    { pos: [-44.5, 0, 26], color: "#ff6b8a" },
+    { pos: [-44.2, 0, 24.6], color: "#ff6b8a" },
     { pos: [-38.5, 0, 23], color: "#ffb347" },
     { pos: [-17.5, 0, 31.5], color: "#f9ca24" },
     { pos: [-20.5, 0, 37], color: "#ff99cc" },

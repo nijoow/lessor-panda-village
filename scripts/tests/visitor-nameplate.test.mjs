@@ -28,7 +28,7 @@ test("the rendered sprite retains its projected size and disappears with its vis
   const fills = [];
   const drawnNames = [];
   const ctx = {
-    measureText: () => ({ width: 36 }), scale() {}, beginPath() {}, roundRect() {}, arc() {},
+    measureText: () => ({ width: 36 }), scale() {}, beginPath() {}, roundRect() {}, stroke() {}, arc() {},
     fill() { fills.push(this.fillStyle); },
     fillText(name) { fills.push(this.fillStyle); drawnNames.push(name); },
   };
@@ -38,7 +38,7 @@ test("the rendered sprite retains its projected size and disappears with its vis
       useEffect: effect => { clean ??= effect(); },
       useState: () => [badge, value => { badge = value; }],
     },
-    "@react-three/fiber": { useFrame: callback => { frame = callback; } },
+    "@react-three/fiber": { useFrame: callback => { frame = callback; }, useThree: select => select({ size: { width: 390 } }) },
   }, {
     document: {
       fonts: { load: async () => [] },
@@ -50,7 +50,15 @@ test("the rendered sprite retains its projected size and disappears with its vis
   await new Promise(resolve => setImmediate(resolve));
   const tree = render(), sprite = new THREE.Sprite();
   tree.props.ref.current = sprite;
+  assert.ok(tree.props.renderOrder > 3, "draw after the river surface and wake");
   assert.equal(tree.props.children.props.sizeAttenuation, false);
+  const texture = tree.props.children.props.map;
+  assert.equal(texture.image.width, badge.width * 3);
+  assert.equal(texture.image.height, 19 * 3);
+  assert.equal(texture.generateMipmaps, false);
+  assert.equal(texture.minFilter, THREE.LinearFilter);
+  assert.equal(texture.magFilter, THREE.LinearFilter);
+  assert.match(ctx.font, /13px/);
   assert.equal(fills.length, 3);
   assert.deepEqual(drawnNames, ["꽃 구경하는 다람쥐"]);
   assert.notEqual(fills[1], fills[2], "the identity accent is separate from the text");

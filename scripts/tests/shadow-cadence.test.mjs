@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadSource } from "./helpers/load-source.mjs";
 
-test("cached shadows use medium's 30 Hz slots and retain changes between slots", () => {
+test("the village releases its sky and retains shadow changes between 30 Hz slots", () => {
   const refs = [];
+  let layout;
   let hook, frame, quality = "medium";
   const player = { x: 0, y: 0, z: 0, ry: 0, emoting: false };
   const shadows = { revision: 0, animationUntil: 0 };
@@ -11,16 +12,17 @@ test("cached shadows use medium's 30 Hz slots and retain changes between slots",
     react: {
       useRef: initial => refs[hook++] ??= { current: initial },
       useMemo: create => create(),
+      useLayoutEffect: effect => { layout = effect; },
     },
     "@react-three/fiber": { useFrame: callback => { frame = callback; } },
-    "@react-three/drei": {}, "@react-three/postprocessing": {},
+    "@react-three/drei": { Sky: "sky" }, "@react-three/postprocessing": {},
     "./world/ValleyHorizon": {}, "@/hooks/useGraphicsMonitor": {}, "@/hooks/useWorldShadowSignals": {},
     "@/runtime/worldFrameState": { worldFrameState: { player, shadows } },
     "@/stores/graphicsStore": { useGraphicsStore: select => select({ quality }) },
   });
   const render = (isNight = false) => {
     hook = 0;
-    DayNightCycle({ isNight });
+    return DayNightCycle({ isNight });
   };
   const clock = { elapsedTime: 0 }, shadowMap = { autoUpdate: true, needsUpdate: false };
   const draw = (time, delta = 1 / 120) => {
@@ -29,7 +31,17 @@ test("cached shadows use medium's 30 Hz slots and retain changes between slots",
     frame({ gl: { shadowMap }, clock }, delta);
     return shadowMap.needsUpdate;
   };
-  render();
+  const scene = render();
+  const sky = scene.props.children.find(child => child?.type === "sky");
+  const disposed = [];
+  sky.props.ref.current = {
+    geometry: { dispose: () => disposed.push("geometry") },
+    material: { dispose: () => disposed.push("material") },
+  };
+  const cleanup = layout();
+  sky.props.ref.current = null;
+  cleanup();
+  assert.deepEqual(disposed, ["geometry", "material"]);
   assert.equal(draw(0), true);
   assert.equal(shadowMap.autoUpdate, false);
   shadows.revision++;

@@ -1,4 +1,5 @@
-import { Color } from "three";
+import { windHillHeight } from "@/constants/world/windPass";
+import { Color, Euler, Quaternion, Vector3 } from "three";
 import {
   TREES, ROCKS, STONE_PATHS,
   FLOWERS,
@@ -70,7 +71,7 @@ const ROUND_TREES = TREES.filter(tree => tree.variant === "round");
 const ROUND_TREE_RECORDS = ROUND_TREES.map((tree, i) => {
   const v = treeVariation(i, ROUND_SEED);
   return staticInstance({
-    position: [tree.x, 0, tree.z],
+    position: [tree.x, windHillHeight(tree.x, tree.z), tree.z],
     scale: [tree.scale * v.wide, tree.scale * v.tall, tree.scale * v.deep],
     rotation: [0, v.spin, 0],
   });
@@ -134,6 +135,16 @@ for (const { lines, dist } of FENCES) {
 }
 export const FENCE_POST_RECORDS = [...fencePosts.values()];
 
+function trailRotation(x: number, z: number, yaw: number): [number, number, number] {
+  if (!windHillHeight(x, z)) return [0, yaw, 0];
+  const up = new Vector3(0, 1, 0);
+  const normal = new Vector3(windHillHeight(x - 0.5, z) - windHillHeight(x + 0.5, z), 1,
+    windHillHeight(x, z - 0.5) - windHillHeight(x, z + 0.5)).normalize();
+  const tilt = new Quaternion().setFromUnitVectors(up, normal);
+  const angles = new Euler().setFromQuaternion(tilt.multiply(new Quaternion().setFromAxisAngle(up, yaw)));
+  return [angles.x, angles.y, angles.z];
+}
+
 // Some slabs share a pocket across the path, leaving longer stretches of bare
 // earth between them. Endpoints and counts still come from the authored trail.
 export const TRAIL_STONES = (() => {
@@ -163,9 +174,11 @@ export const TRAIL_STONES = (() => {
         const along = (pocket.along + (pocket.paired ? side * (0.09 + 0.10 * rand01(seed + 5)) : 0)) / span;
         const smaller = pocket.paired && n === 1;
         const breadth = smaller ? 0.48 + 0.18 * rand01(seed + 13) : 0.73 + 0.37 * rand01(seed + 13);
+        const x = start[0] + along * dx - across * dz / length;
+        const z = start[1] + along * dz + across * dx / length;
         buckets[variant].push(staticInstance({
-          position: [start[0] + along * dx - across * dz / length, -0.007, start[1] + along * dz + across * dx / length],
-          rotation: [0, Math.atan2(dx, dz) + (rand01(seed + 11) - 0.5) * 2.04, 0],
+          position: [x, windHillHeight(x, z) - 0.007, z],
+          rotation: trailRotation(x, z, Math.atan2(dx, dz) + (rand01(seed + 11) - 0.5) * 2.04),
           scale: [Math.min(width * 0.61, 1.25) * breadth, 0.76 + rand01(seed + 17) * 0.25,
             Math.min(stride * 1.25, 1.2) * (0.78 + rand01(seed + 19) * 0.43) * (smaller ? 0.71 : 1)],
           color: ["#fff9ed", "#f7f4dc", "#eee9dc"][Math.floor(rand01(seed + 23) * 3)],
@@ -179,6 +192,6 @@ export const TRAIL_STONES = (() => {
 export const ROCK_RECORDS = [0, 1, 2].map(variant => ROCKS.filter(
   r => Math.abs(Math.round(r.rotation * 8)) % 3 === variant,
 ).map(r => staticInstance({
-  position: [r.x, 0, r.z], rotation: [0, r.rotation, 0], scale: r.scale,
+  position: [r.x, windHillHeight(r.x, r.z), r.z], rotation: [0, r.rotation, 0], scale: r.scale,
   color: ["#f8f5e9", "#f0f3ec", "#fff3e3"][variant],
 })));

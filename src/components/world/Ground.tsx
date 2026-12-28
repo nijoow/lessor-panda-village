@@ -4,11 +4,13 @@ import { useTexture } from "@react-three/drei";
 import { GROUND_TEXTURES } from "@/constants/villageEntryAssets";
 import * as THREE from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFrame, ThreeEvent } from "@react-three/fiber";
-import { useMoveTargetStore } from "@/stores/moveTargetStore";
+import { useFrame } from "@react-three/fiber";
+import { useGroundTap } from "@/hooks/useGroundTap";
 import {
   GROUND_SIZE,
 } from "@/constants/world";
+
+import { buildGroundGeometry } from "./environment/groundGeometry";
 
 const GRASS_REPEAT_PER_UNIT = 42 / 170;
 
@@ -34,7 +36,7 @@ const ClickMarker = ({ position }: { position: THREE.Vector3 }) => {
   return (
     <mesh
       ref={meshRef}
-      position={[position.x, 0.05, position.z]}
+      position={[position.x, position.y + 0.06, position.z]}
       rotation-x={-Math.PI / 2}
       scale={0.5}
     >
@@ -66,45 +68,19 @@ export const Ground = ({ disableClick }: { disableClick?: boolean }) => {
   }, [groundMap, detailMap]);
   useEffect(() => () => { albedo.dispose(); detail.dispose(); }, [albedo, detail]);
 
-  const requestMove = useMoveTargetStore((state) => state.requestMove);
-
-  const tap = useRef<{ id: number; x: number; y: number } | null>(null);
-  const startTap = (event: ThreeEvent<PointerEvent>) => {
-    if (disableClick || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 2)) {
-      tap.current = null;
-      return;
-    }
-    tap.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-  const cancelDrag = (event: ThreeEvent<PointerEvent>) => {
-    const start = tap.current;
-    if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8)
-      tap.current = null;
-  };
-  const finishTap = (event: ThreeEvent<PointerEvent>) => {
-    const start = tap.current;
-    tap.current = null;
-    if (disableClick || !start || start.id !== event.pointerId ||
-        Math.hypot(start.x - event.clientX, start.y - event.clientY) > 8) return;
-    const point = event.point.clone();
-    setClickPos(point);
-    requestMove(point.x, point.z);
-  };
+  const groundTap = useGroundTap(disableClick, setClickPos);
+  const geometry = useMemo(() => buildGroundGeometry(), []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
     <group>
       {/* 메인 잔디 바닥 - 클릭 감지용 */}
       <mesh
-        rotation-x={-Math.PI / 2}
+        geometry={geometry}
         receiveShadow
-        position={[GROUND_SIZE.centerX, -0.01, GROUND_SIZE.centerZ]}
-        onPointerDown={startTap}
-        onPointerMove={cancelDrag}
-        onPointerUp={finishTap}
-        onPointerCancel={() => { tap.current = null; }}
+        {...groundTap}
         onContextMenu={(e) => e.nativeEvent.preventDefault()}
       >
-        <planeGeometry args={[GROUND_SIZE.width, GROUND_SIZE.depth]} />
         <meshStandardMaterial
           map={albedo}
           aoMap={detail}

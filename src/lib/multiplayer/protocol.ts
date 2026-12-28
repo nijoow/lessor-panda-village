@@ -1,5 +1,5 @@
 import { truncateText } from "@/domain/text";
-import { WORLD_BOUNDS } from "@/constants/world";
+import { isPlaceId, PLACE_BOUNDS } from "@/constants/world/places";
 import { PLAYER_ANIM, type PlayerAnimType } from "@/constants/playerAnimations";
 import {
   GLOBAL_WORLD_KEY,
@@ -35,12 +35,15 @@ export function decodeMove(
   now: number,
 ): PlayerState | null {
   if (!isPlayerId(sender) || !record(payload)) return null;
+  const placeId = payload.placeId === undefined ? "village" : payload.placeId;
+  if (!isPlaceId(placeId)) return null;
+  const bounds = PLACE_BOUNDS[placeId];
   return {
-    id: sender,
+    id: sender, placeId,
     nickname: nickname(payload.nickname),
-    x: coordinate(payload.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX),
+    x: coordinate(payload.x, bounds.minX, bounds.maxX),
     y: coordinate(payload.y, 0, 8),
-    z: coordinate(payload.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ),
+    z: coordinate(payload.z, bounds.minZ, bounds.maxZ),
     ry: finite(payload.ry) % (Math.PI * 2),
     anim: animation(payload.anim),
     lastUpdated: now,

@@ -1,10 +1,35 @@
+import { type RefObject } from "react";
 import { VillageGlyph } from "./VillageGlyph";
 
-export function VillageGuide({ onClose }: { onClose: () => void }) {
+interface VillageGuideProps {
+  onClose: () => void;
+  onBack?: () => void;
+  panelRef?: RefObject<HTMLElement | null>;
+}
+
+export const VillageGuide = ({ onClose, onBack, panelRef }: VillageGuideProps) => {
   return (
-    <section id="village-guide" aria-labelledby="guide-title" className="hud-surface settings-panel guide-panel">
+    <section
+      ref={panelRef}
+      id="village-guide"
+      aria-labelledby="guide-title"
+      tabIndex={-1}
+      className="hud-surface settings-panel guide-panel"
+    >
       <header className="guide-heading">
-        <h2 id="guide-title">조작법</h2>
+        <div className="guide-title-group">
+          {onBack && (
+            <button
+              type="button"
+              className="guide-back"
+              aria-label="마을 설정으로 돌아가기"
+              onClick={onBack}
+            >
+              <VillageGlyph name="back" />
+            </button>
+          )}
+          <h2 id="guide-title">조작법</h2>
+        </div>
         <button type="button" className="guide-close" aria-label="조작법 닫기" onClick={onClose}>
           <VillageGlyph name="close" />
         </button>
@@ -34,9 +59,11 @@ export function VillageGuide({ onClose }: { onClose: () => void }) {
       </dl>
       <h3>마을에서 할 일</h3>
       <ul className="guide-activities">
+        <li><VillageGlyph name="boat" />나루에서 꽃잎 배를 건너편 바구니로 띄우기</li>
         <li><VillageGlyph name="wave" />레파·레미 곁에서 손 흔들기</li>
-        <li><VillageGlyph name="map" />벤치에 앉기 · 게시판에 쪽지 남기기</li>
-        <li><VillageGlyph name="bag" />대나무 모으기 · 기념품 4종 찾기</li>
+        <li><VillageGlyph name="map" />지도에서 길 안내를 열고 목적지까지 걷기</li>
+        <li><VillageGlyph name="map" />강가 벤치에서 사진 찍기 · 게시판에 쪽지 남기기</li>
+        <li><VillageGlyph name="bag" />대나무 모으기 · 산책 기념품 찾기</li>
       </ul>
     </section>
   );

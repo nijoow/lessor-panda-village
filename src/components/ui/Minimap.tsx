@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  GRASS_PATCHES,
+  GRASS_PATCHES, STONE_PATHS,
   DIRT_PATCHES,
   COLLISION_PONDS, RIVER_STRIPS,
   HOUSES,
@@ -14,6 +14,11 @@ import {
   WORLD_SIZE,
   NOTICE_BOARDS,
 } from "@/constants/world";
+import { PETAL_LANDING_CENTER } from "@/constants/world/petalLanding";
+import { VILLAGE_QUAY } from "@/constants/world/marsh";
+import { WORKSHOP_YARD } from "@/constants/world/workshop";
+import { RIVER_BENCH } from "@/constants/world/riverWalk";
+import { WIND_SUMMIT } from "@/constants/world/windPass";
 import { VillageGlyph } from "./VillageGlyph";
 import { worldFrameState } from "@/runtime/worldFrameState";
 import { useMoveTargetStore } from "@/stores/moveTargetStore";
@@ -27,6 +32,78 @@ const MAP_H = Math.round(WORLD_SIZE.depth * SCALE);
 const toMapX = (x: number) => (x - WORLD_BOUNDS.minX) * SCALE;
 const toMapZ = (z: number) => (z - WORLD_BOUNDS.minZ) * SCALE;
 const toMapLen = (v: number) => v * SCALE;
+const toPctX = (x: number) => ((x - WORLD_BOUNDS.minX) / WORLD_SIZE.width) * 100;
+const toPctZ = (z: number) => ((z - WORLD_BOUNDS.minZ) / WORLD_SIZE.depth) * 100;
+
+interface MinimapDestination {
+  id: string;
+  label: string;
+  ariaLabel: string;
+  color: string;
+  pinX: number;
+  pinZ: number;
+  offsetX: number;
+  offsetY: number;
+  targetX: number;
+  targetZ: number;
+}
+
+const buildDestinations = (): MinimapDestination[] => {
+  const board = NOTICE_BOARDS[0];
+  const list: MinimapDestination[] = [
+    {
+      id: "petal",
+      label: "꽃잎 배 나루",
+      ariaLabel: "꽃잎 배 나루로 이동",
+      color: "#f49cb8",
+      pinX: PETAL_LANDING_CENTER.x,
+      pinZ: PETAL_LANDING_CENTER.z,
+      offsetX: 4,
+      offsetY: 5,
+      targetX: PETAL_LANDING_CENTER.x,
+      targetZ: PETAL_LANDING_CENTER.z,
+    },
+    {
+      id: "ferry",
+      label: "저녁 나루",
+      ariaLabel: "저녁 나루로 이동",
+      color: "#f2c46d",
+      pinX: VILLAGE_QUAY.x,
+      pinZ: VILLAGE_QUAY.z,
+      offsetX: -4,
+      offsetY: -5,
+      targetX: VILLAGE_QUAY.x,
+      targetZ: VILLAGE_QUAY.z,
+    },
+  ];
+  if (board) {
+    // 게시판 앞쪽, 충돌 상자 바깥이면서 상호작용 범위 안쪽.
+    const distance = board.range * 0.75;
+    list.push({
+      id: "board",
+      label: "방명록 게시판",
+      ariaLabel: "방명록 게시판으로 이동",
+      color: "#fff1be",
+      pinX: board.x,
+      pinZ: board.z,
+      offsetX: 0,
+      offsetY: 0,
+      targetX: board.x + Math.sin(board.rotation) * distance,
+      targetZ: board.z + Math.cos(board.rotation) * distance,
+    });
+  }
+  return list;
+};
+
+const MINIMAP_DESTINATIONS = buildDestinations();
+
+// Keep the compact map legible. Additional walks start from the list only.
+const GUIDE_DESTINATIONS = [
+  ...MINIMAP_DESTINATIONS,
+  { id: "bench", label: "강가 벤치", color: "#efc39a", targetX: RIVER_BENCH.x, targetZ: RIVER_BENCH.z - 1.6 },
+  { id: "workshop", label: "작은 작업실", color: "#e9a088", targetX: WORKSHOP_YARD.x, targetZ: WORKSHOP_YARD.z },
+  { id: "summit", label: "대숲 고개", color: "#acd499", targetX: WIND_SUMMIT.x, targetZ: WIND_SUMMIT.z },
+];
 
 // 존 데이터에서 정적 배경을 오프스크린 캔버스에 1회 렌더
 const drawBackground = () => {
@@ -56,6 +133,23 @@ const drawBackground = () => {
     ctx.arc(toMapX(d.x), toMapZ(d.z), Math.max(1.5, toMapLen(d.radius)), 0, 7);
     ctx.fill();
   }
+
+  ctx.strokeStyle = "#846e51";
+  ctx.lineCap = "round";
+  for (const { start, end, width = 2 } of STONE_PATHS) {
+    ctx.lineWidth = Math.max(1, toMapLen(width));
+    ctx.beginPath();
+    ctx.moveTo(toMapX(start[0]), toMapZ(start[1]));
+    ctx.lineTo(toMapX(end[0]), toMapZ(end[1]));
+    ctx.stroke();
+  }
+  const summitX = toMapX(WIND_SUMMIT.x), summitZ = toMapZ(WIND_SUMMIT.z);
+  ctx.fillStyle = "#455833";
+  ctx.beginPath();
+  ctx.moveTo(summitX, summitZ - 3);
+  ctx.lineTo(summitX + 3, summitZ + 2);
+  ctx.lineTo(summitX - 3, summitZ + 2);
+  ctx.fill();
 
   // 물가 윤곽
   ctx.fillStyle = "#80b7bb";
@@ -143,6 +237,27 @@ const drawBackground = () => {
     ctx.lineTo(x, z + 4);
     ctx.stroke();
   }
+  const landingX = toMapX(PETAL_LANDING_CENTER.x);
+  const landingZ = toMapZ(PETAL_LANDING_CENTER.z);
+  ctx.beginPath();
+  ctx.moveTo(landingX, landingZ - 3.5);
+  ctx.quadraticCurveTo(landingX + 7, landingZ, landingX, landingZ + 3);
+  ctx.quadraticCurveTo(landingX - 7, landingZ, landingX, landingZ - 3.5);
+  ctx.fillStyle = "#f7bbcd";
+  ctx.strokeStyle = "#754852";
+  ctx.lineWidth = 1;
+  ctx.fill();
+  ctx.stroke();
+
+  const quayX = toMapX(VILLAGE_QUAY.x);
+  const quayZ = toMapZ(VILLAGE_QUAY.z);
+  ctx.beginPath();
+  ctx.arc(quayX, quayZ, 2.8, 0, Math.PI * 2);
+  ctx.fillStyle = "#f2c46d";
+  ctx.strokeStyle = "#5f4120";
+  ctx.lineWidth = 1;
+  ctx.fill();
+  ctx.stroke();
   return c;
 };
 
@@ -156,16 +271,40 @@ function initialMapOpen() {
   } catch {
     // Private browsing can still use the map during this visit.
   }
-  return !window.matchMedia("(max-width: 650px)").matches;
+  return !window.matchMedia("(max-width: 740px)").matches;
 }
 
 /** 월드 배치와 방문객 위치를 표시하는 미니맵. */
 export const Minimap = () => {
   const [open, setOpen] = useState(initialMapOpen);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const backgroundRef = useRef<HTMLCanvasElement | null>(null);
   const requestMove = useMoveTargetStore((state) => state.requestMove);
-  const board = NOTICE_BOARDS[0];
+
+  function walkTo(x: number, z: number) {
+    requestMove(x, z);
+    setGuideOpen(false);
+    if (window.matchMedia("(max-width: 740px)").matches) setOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const dismissForTools = (event: Event) => {
+      if (window.matchMedia("(max-width: 740px)").matches &&
+          event.target instanceof Element && event.target.closest(".village-tools")) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("focusin", dismissForTools);
+    document.addEventListener("pointerdown", dismissForTools);
+    return () => {
+      document.removeEventListener("focusin", dismissForTools);
+      document.removeEventListener("pointerdown", dismissForTools);
+    };
+  }, [open]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -175,11 +314,14 @@ export const Minimap = () => {
     const playerPos = worldFrameState.player;
     let raf = 0;
     let lastFrame = -Infinity;
+    let x = NaN, z = NaN, ry = NaN;
 
     const render = (time: number) => {
       raf = requestAnimationFrame(render);
       if (time - lastFrame < 100) return;
       lastFrame = time;
+      if (playerPos.x === x && playerPos.z === z && playerPos.ry === ry) return;
+      ({ x, z, ry } = playerPos);
       ctx.clearRect(0, 0, MAP_W, MAP_H);
       ctx.drawImage(bg, 0, 0);
       // 플레이어 방향 화살표
@@ -207,8 +349,14 @@ export const Minimap = () => {
   return (
     <div
       className="hud-surface minimap-dock"
+      onKeyDown={event => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          toggleRef.current?.focus();
+        }
+      }}
     >
-      <button type="button" className="map-toggle" aria-expanded={open} aria-controls="village-map"
+      <button ref={toggleRef} type="button" className="map-toggle" aria-expanded={open} aria-controls="village-map"
         aria-label={open ? "마을 지도 접기" : "마을 지도 펼치기"}
         onClick={() => {
           const next = !open;
@@ -219,36 +367,72 @@ export const Minimap = () => {
             // Keep the current visit's choice if storage is unavailable.
           }
         }}>
-        <VillageGlyph name="map" /> 지도
+        <VillageGlyph name="map" /> <span>지도</span>
         <span aria-hidden="true">{open ? "−" : "+"}</span>
       </button>
       <div id="village-map" hidden={!open}>
-        <div className="px-1">
+        <div className="minimap-stage">
           <canvas
             ref={canvasRef}
             width={MAP_W}
             height={MAP_H}
             role="img"
-            aria-label="마을 지도. 빨간 화살표는 내 위치, 표지판은 방명록 게시판이야."
+            aria-label="마을 지도. 빨간 화살표는 내 위치, 분홍 핀은 꽃잎 배 나루, 노란 핀은 저녁 나루, 크림색 핀은 방명록 게시판이야."
             className="block h-auto w-full rounded-sm"
           />
+          {MINIMAP_DESTINATIONS.map((dest) => (
+            <button
+              key={dest.id}
+              type="button"
+              className="minimap-pin"
+              data-destination={dest.id}
+              style={{
+                left: `${toPctX(dest.pinX)}%`,
+                top: `${toPctZ(dest.pinZ)}%`,
+                transform: `translate(calc(-50% + ${dest.offsetX}px), calc(-50% + ${dest.offsetY}px))`,
+              }}
+              aria-label={dest.ariaLabel}
+              onClick={() => walkTo(dest.targetX, dest.targetZ)}
+            >
+              <span
+                className="minimap-pin-dot"
+                style={{ backgroundColor: dest.color }}
+                aria-hidden="true"
+              />
+              <span className="minimap-pin-tip" aria-hidden="true">
+                {dest.label}
+              </span>
+            </button>
+          ))}
         </div>
-        {board && (
-          <button
-            type="button"
-            onClick={() => {
-              // 게시판 앞쪽, 충돌 상자 바깥이면서 상호작용 범위 안쪽.
-              const distance = board.range * 0.75;
-              requestMove(
-                board.x + Math.sin(board.rotation) * distance,
-                board.z + Math.cos(board.rotation) * distance,
-              );
-            }}
-            className="minimap-link"
-          >
-            게시판으로 이동
-          </button>
-        )}
+        <button
+          type="button"
+          className="minimap-guide-toggle"
+          aria-expanded={guideOpen}
+          aria-controls="minimap-guide-list"
+          onClick={() => setGuideOpen((prev) => !prev)}
+        >
+          <span>길 안내</span>
+          <span aria-hidden="true">{guideOpen ? "−" : "+"}</span>
+        </button>
+        <div id="minimap-guide-list" className="minimap-guide-list" hidden={!guideOpen}>
+          {GUIDE_DESTINATIONS.map((dest) => (
+            <button
+              key={dest.id}
+              type="button"
+              className="minimap-link"
+              aria-label={`길 안내 · ${dest.label}`}
+              onClick={() => walkTo(dest.targetX, dest.targetZ)}
+            >
+              <span
+                className="minimap-dot"
+                style={{ backgroundColor: dest.color }}
+                aria-hidden="true"
+              />
+              <span>{dest.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -1,71 +1,81 @@
 "use client";
 
+import { usePlaceStore } from "@/stores/placeStore";
+import { PASSAGES } from "@/constants/world/places";
+import { WORKSHOP_PROPS } from "@/constants/world/workshop";
 import { motion, AnimatePresence } from "framer-motion";
 import { useInteractionStore } from "@/stores/interactionStore";
 import { useHarvestStore } from "@/stores/harvestStore";
 import { useGuestbookStore } from "@/stores/guestbookStore";
+import { usePetalBoatStore } from "@/stores/petalBoatStore";
+import { BENCHES } from "@/constants/world";
+import { RIVER_BENCH } from "@/constants/world/riverWalk";
+import { usePhotoStore } from "@/stores/photoStore";
 import { chooseInteraction } from "@/domain/interaction";
+import { PetalBoatPrompt } from "./PetalBoatPrompt";
 
-/**
- * 상호작용 가능 오브젝트 근처에서 표시되는 안내 프롬프트.
- * 데스크톱은 E 키 안내, 모바일은 버튼 탭으로 동작합니다 (둘 다 클릭 가능).
- * 우선순위: 앉는 중/벤치 > 방명록 > 대나무 수확.
- */
-export const InteractionPrompt = () => {
-  const nearbyBenchIndex = useInteractionStore((s) => s.nearbyBenchIndex);
-  const isSitting = useInteractionStore((s) => s.isSitting);
-  const requestToggleSit = useInteractionStore((s) => s.requestToggleSit);
-  const nearbyBambooIndex = useHarvestStore((s) => s.nearbyBambooIndex);
-  const requestHarvest = useHarvestStore((s) => s.requestHarvest);
-  const nearbyBoardIndex = useGuestbookStore((s) => s.nearbyBoardIndex);
-  const isGuestbookOpen = useGuestbookStore((s) => s.isOpen);
-  const openGuestbook = useGuestbookStore((s) => s.open);
+const placeActions = { ...PASSAGES, ...WORKSHOP_PROPS };
 
-  const action = chooseInteraction({
-    sitting: isSitting,
-    bench: nearbyBenchIndex,
-    board: nearbyBoardIndex,
-    bamboo: nearbyBambooIndex,
-  });
-  const benchMode = action === "sit" || action === "stand";
-  const boardMode = action === "guestbook";
-  // 패널이 열려 있는 동안에는 프롬프트를 숨긴다
-  const visible = !isGuestbookOpen && action !== null;
-  const label = benchMode
-    ? isSitting
-      ? "일어서기"
-      : "벤치에 앉기"
-    : boardMode
-      ? "방명록 보기"
-      : "대나무 모으기";
-  const onClick = benchMode
-    ? requestToggleSit
-    : boardMode
-      ? openGuestbook
-      : requestHarvest;
+const ACTION_LABEL = {
+  stand: "일어서기",
+  sit: "벤치에 앉기",
+  guestbook: "방명록 보기",
+  harvest: "대나무 모으기",
+} as const;
+
+export const InteractionPrompt = ({ inputLocked }: { inputLocked: boolean }) => {
+  const bench = useInteractionStore(s => s.nearbyBenchIndex);
+  const sitting = useInteractionStore(s => s.isSitting);
+  const bamboo = useHarvestStore(s => s.nearbyBambooIndex);
+  const board = useGuestbookStore(s => s.nearbyBoardIndex);
+  const boat = usePetalBoatStore(s => s.launchPosition !== null);
+  const { nearby, inspected, interact } = usePlaceStore();
+  const action = chooseInteraction({ sitting, bench, board, bamboo, boat, place: !!nearby });
+
+  if (inputLocked) return null;
+
+  function activate() {
+    switch (action) {
+      case "place": interact(); break;
+      case "boat": useInteractionStore.getState().requestBoat(); break;
+      case "stand":
+      case "sit": useInteractionStore.getState().requestToggleSit(); break;
+      case "guestbook": useGuestbookStore.getState().open(); break;
+      case "harvest": useHarvestStore.getState().requestHarvest(); break;
+    }
+  }
 
   return (
-    <div className="absolute inset-x-0 bottom-24 sm:bottom-28 z-40 flex justify-center pointer-events-none">
+    <div className="absolute inset-x-0 bottom-24 sm:bottom-28 z-40 flex flex-col items-center gap-2 pointer-events-none">
+      {inspected && (
+        <p role="status" className="paper-note inspection-note max-w-72">
+          <span className="paper-note-eyebrow">발견한 쪽지</span>
+          <span className="paper-note-body">{WORKSHOP_PROPS[inspected].text}</span>
+        </p>
+      )}
+      {action === "boat" && <PetalBoatPrompt onLaunch={activate} />}
       <AnimatePresence>
-        {visible && (
+        {action && action !== "boat" && (
           <motion.button
             type="button"
             initial={{ opacity: 0, y: 12, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.95 }}
             transition={{ type: "spring", damping: 20, stiffness: 200 }}
-            onClick={onClick}
-            className="hud-surface hud-action pointer-events-auto px-4"
+            onClick={activate}
+            className="hud-cta hud-action pointer-events-auto min-h-[44px] px-4"
           >
-            <span className="mouse-guide hud-key">
-              E
-            </span>
-            <span className="text-sm">
-              {label}
-            </span>
+            <span className="mouse-guide hud-key">E</span>
+            <span className="text-sm">{action === "place" && nearby ? placeActions[nearby].label : action !== "place" && ACTION_LABEL[action]}</span>
           </motion.button>
         )}
       </AnimatePresence>
+      {bench !== null && BENCHES[bench] === RIVER_BENCH && (
+        <button type="button" onClick={() => usePhotoStore.getState().select("bench")}
+          className="hud-cta hud-action pointer-events-auto min-h-11 px-4">
+          사진 찍기
+        </button>
+      )}
     </div>
   );
 };

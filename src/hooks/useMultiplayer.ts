@@ -1,3 +1,4 @@
+import { usePlaceStore } from "@/stores/placeStore";
 import { receiveGreeting } from "@/runtime/residentGreetings";
 import { villageNow } from "@/runtime/villageClock";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -33,8 +34,14 @@ export const useMultiplayer = (
     transport.getSnapshot,
   );
   useEffect(() => {
+    const syncPlace = () => {
+      const { placeId, arrival } = usePlaceStore.getState();
+      transport.setPlace(placeId, arrival);
+    };
+    syncPlace();
+    const unsubscribe = usePlaceStore.subscribe(syncPlace);
     transport.activate();
-    return transport.deactivate;
+    return () => { unsubscribe(); transport.deactivate(); };
   }, [transport, retryKey]);
   return {
     ...snapshot,

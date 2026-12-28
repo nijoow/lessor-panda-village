@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-/** The pointer media query supplies the first hint. A hybrid device follows the last game input. */
+/** Wider hybrid layouts follow the last game input. CSS controls compact hint visibility. */
 export function useVillageInputHints(active: boolean) {
   useEffect(() => {
     if (!active) return;

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { useGraphicsStore } from "@/stores/graphicsStore";
 import { VILLAGE } from "@/constants/world/village";
 import { GRAPHICS_PRESETS } from "@/constants/rendering";
+import { villageGust } from "@/domain/windChime";
 import { frameLerp } from "@/utils/math";
 
 // ─────────────────────────────────────────────
@@ -145,11 +146,12 @@ export const PetalParticles = ({ isNight }: ParticleProps) => {
     meshRef.current.visible = true;
     meshRef.current.count = count;
 
+    const breeze = villageGust(t) * 0.023;
     particles.forEach((p, i) => {
       if (i >= count) return;
       // 펄럭이는 움직임 추가 (Fluttering)
       const flutter = Math.sin(t * 2 + p.phase) * 0.015;
-      p.position.x += (p.velocity.x + flutter) * speed;
+      p.position.x += (p.velocity.x + flutter + breeze) * speed;
       p.position.y += p.velocity.y * speed;
       p.position.z +=
         (p.velocity.z + Math.cos(t * 1.5 + p.phase) * 0.015) * speed;

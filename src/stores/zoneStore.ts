@@ -6,6 +6,7 @@ import { create } from "zustand";
  * 존이 바뀔 때 진입 배너를 띄운다.
  */
 interface ZoneState {
+  hasWalked: boolean;
   currentZoneId: string | null;
   currentZoneName: string | null;
   /** 배너 재생 트리거 (같은 존 재진입도 구분하기 위한 증가 카운터) */
@@ -14,6 +15,7 @@ interface ZoneState {
 }
 
 export const useZoneStore = create<ZoneState>((set) => ({
+  hasWalked: false,
   currentZoneId: null,
   currentZoneName: null,
   enterCount: 0,

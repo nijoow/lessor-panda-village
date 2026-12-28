@@ -1,5 +1,6 @@
 "use client";
 
+import { windHillHeight } from "@/constants/world/windPass";
 import { useEffect, useMemo } from "react";
 import { DoubleSide, FrontSide } from "three";
 import { ZONES, type BambooPlacement } from "@/constants/world";
@@ -21,7 +22,7 @@ function stalkInstance(stalk: BambooPlacement, neighbors: BambooPlacement[], id:
   const width = 0.93 + 0.10 * Math.sin(id * 1.78);
   const lean = Math.min(Math.hypot(dx, dz), 1) * (form === "young" ? 0.12 : 0.055);
   const record = staticInstance({
-    position: [stalk.x, 0, stalk.z], rotation: [0, turn, -lean], scale: [width, yScale, width],
+    position: [stalk.x, windHillHeight(stalk.x, stalk.z), stalk.z], rotation: [0, turn, -lean], scale: [width, yScale, width],
     color: ["#ffffff", "#ecf2dc", "#f8ebcf", "#e5eedd"][id % 4],
   });
   return { id, form, record };

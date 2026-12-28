@@ -1,11 +1,13 @@
 "use client";
 
+import { PetalLanding } from "./PetalLanding";
 import { PetalBoat } from "./PetalBoat";
 import { VillageResidents } from "./VillageResidents";
 import { receiveGreeting } from "@/runtime/residentGreetings";
 import type { Greeting } from "@/domain/residents";
 import { Environment } from "@/components/world/Environment";
 import { Ground } from "@/components/world/Ground";
+import { WindChime } from "./WindChime";
 import { House } from "@/components/world/House";
 import { NoticeBoards } from "@/components/world/NoticeBoard";
 import {
@@ -18,8 +20,14 @@ import { RemotePlayer } from "@/components/world/RemotePlayer";
 import type { PlayerPose } from "@/domain/player";
 import { PlayerState } from "@/types/multiplayer";
 import { HOUSES } from "@/constants/world";
-import { Suspense, useRef } from "react";
+import { usePlaceStore } from "@/stores/placeStore";
+import { lazy, useCallback, Suspense, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+
+import { FerryBoat, VillageQuay } from "./FerryBoat";
+
+const Marsh = lazy(() => import("./FireflyMarsh"));
+const Workshop = lazy(() => import("./Workshop"));
 
 // 로컬 캐릭터와 같은 Suspense 안에서 첫 렌더가 끝난 뒤 입장을 완료한다.
 const WorldReady = ({ onReady }: { onReady: () => void }) => {
@@ -56,35 +64,51 @@ export const World = ({
   broadcastMove,
   broadcastGreeting = receiveGreeting,
 }: WorldProps) => {
+  const place = usePlaceStore(s => s.placeId);
+  const sendMove = useCallback((pose: PlayerPose) => {
+    if (place === usePlaceStore.getState().placeId) broadcastMove(pose);
+  }, [broadcastMove, place]);
+  const ready = () => {
+    const current = usePlaceStore.getState();
+    if (place !== current.placeId) return;
+    if (current.sailing) usePlaceStore.setState({ sailing: false });
+    onReady();
+  };
   return (
     <>
-      <Suspense fallback={null}>
-        <Ground disableClick={inputLocked} />
-        <Environment isNight={isNight} />
-        {HOUSES.map((h, i) => (
-          <House
-            key={i}
-            position={h.position}
-            rotation={[0, h.rotation ?? 0, 0]}
-            scale={h.scale}
-            roof={h.roof}
-          />
-        ))}
-        <NoticeBoards isNight={isNight} />
-        <FireflyParticles isNight={isNight} />
-        <PetalParticles isNight={isNight} />
-        <PetalBoat />
-        <ButterflyParticles isNight={isNight} />
+      <Suspense key={place} fallback={null}>
+        {place === "village" ? <>
+          <Ground disableClick={inputLocked} />
+          <Environment isNight={isNight} />
+          {HOUSES.map((h, i) => (
+            <House
+              key={i}
+              position={h.position}
+              rotation={[0, h.rotation ?? 0, 0]}
+              scale={h.scale}
+              roof={h.roof}
+            />
+          ))}
+          <WindChime />
+          <NoticeBoards isNight={isNight} />
+          <FireflyParticles isNight={isNight} />
+          <PetalParticles isNight={isNight} />
+          <PetalLanding isNight={isNight} />
+          <PetalBoat />
+          <VillageQuay />
+          <FerryBoat place="village" />
+          <ButterflyParticles isNight={isNight} />
+        </> : place === "marsh" ? <Marsh inputLocked={inputLocked} /> : <Workshop inputLocked={inputLocked} />}
 
         {nickname !== null && (
           <>
-            <Player
+            <Player key={place}
               id={myId}
               nickname={nickname}
-              onMove={broadcastMove}
+              onMove={sendMove}
               inputDisabled={inputLocked}
             />
-            <WorldReady onReady={onReady} />
+            <WorldReady onReady={ready} />
           </>
         )}
       </Suspense>
@@ -94,7 +118,7 @@ export const World = ({
           <RemotePlayer key={id} id={id} getPlayerData={getPlayerData} />
         ))}
       </Suspense>
-      {nickname !== null && (
+      {place === "village" && nickname !== null && (
         <VillageResidents entryReady={entryReady} broadcastGreeting={broadcastGreeting} />
       )}
     </>

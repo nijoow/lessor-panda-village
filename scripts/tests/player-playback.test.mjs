@@ -8,7 +8,7 @@ const { PlayerAnimationPlayback } = loadSource(
   { three: THREE },
 );
 const { PLAYER_ANIM } = loadSource("src/constants/playerAnimations.ts");
-const { CURRENT_PLAYER_MODEL } = loadSource("src/domain/player/modelProfile.ts");
+const testClips = Object.fromEntries(Object.values(PLAYER_ANIM).map(name => [name, name]));
 
 function clip(name, from, to, duration = 1) {
   return new THREE.AnimationClip(name, duration, [
@@ -29,7 +29,7 @@ function harness(overrides = {}) {
     clip("sit-down", 1, 5, 0.2),
     clip("stand-up", 5, 1, 0.2),
     clip("jump", 10, 11),
-  ], { ...CURRENT_PLAYER_MODEL, ...overrides });
+  ], { clips: testClips, ...overrides });
   playback.attach(root);
   return { playback, root, bone };
 }
@@ -142,5 +142,24 @@ test("cleanup and remount release the old root and allow the same request again"
   playback.play(PLAYER_ANIM.IDLE, 0);
   playback.update(0.2);
   assert.ok(Math.abs(bone.position.y - 0.2) < 1e-6);
+  playback.detach();
+});
+
+test("rapid pace and direction changes keep the displayed pose through interrupted blends", () => {
+  const { playback, bone } = harness({
+    phaseMatchedLocomotion: true,
+    timescales: { [PLAYER_ANIM.WALK]: 1, [PLAYER_ANIM.RUN]: 1 },
+  });
+  playback.play(PLAYER_ANIM.WALK, 0);
+  playback.update(.21);
+  for (const next of [PLAYER_ANIM.RUN, PLAYER_ANIM.IDLE, PLAYER_ANIM.WALK, PLAYER_ANIM.RUN, PLAYER_ANIM.IDLE]) {
+    const currentHeight = bone.position.y;
+    playback.play(next, .18);
+    playback.update(0);
+    assert.ok(Math.abs(currentHeight - bone.position.y) < 1e-6, "no jump on retarget");
+    playback.update(.037);
+  }
+  playback.update(.24);
+  assert.equal(playback.getCurrentAction(), PLAYER_ANIM.IDLE);
   playback.detach();
 });

@@ -9,5 +9,4 @@ export const outputRoot = process.env.PANDA_ASSET_OUTPUT_ROOT
   : publicRoot;
 export const sourcePath = (relative) => resolve(ROOT, relative);
 export const assetPath = (url) => join(outputRoot, url.replace(/^\//, ""));
-export const playerPath = (name) => assetPath(manifest.player.urls[name]);
 export const gltfCli = join(ROOT, "node_modules/.bin/gltf-transform");

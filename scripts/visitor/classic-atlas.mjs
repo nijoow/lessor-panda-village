@@ -7,15 +7,27 @@ const sharp = require(require.resolve("sharp", { paths: [require.resolve("next")
 const cocoa = [115, 72, 53];
 const width = 2048, height = 1792, tile = 240, x0 = height + 8;
 export const faceAtlasWidth = height / width;
-const tileY = { arm: 260, coat: 512, cloth: 764 };
+const tileY = { coat: 512, cloth: 764 };
 const clamp = MathUtils.clamp, mix = MathUtils.lerp;
 const soft = (a, b, v) => MathUtils.smoothstep(v, a, b);
 function tileUV(name, u, v) {
   return [(x0 + 1 + clamp(u, 0, 1) * (tile - 2)) / width,
     (tileY[name] + 1 + clamp(v, 0, 1) * (tile - 2)) / height];
 }
-export const armUV = (u, t) => tileUV("arm", u, t);
-export const bodyUV = (pigment, pads, length) => tileUV("coat", pigment, 0.12 * (1 - pads) + 0.86 * length);
+// The tail uses the left of the atlas. Leave a band of uninterrupted coat
+// between it and the belly so LOD interpolation cannot expose tail stripes.
+export const bodyUV = (pigment, pads, length) =>
+  tileUV("coat", mix(.4 + .26 * pigment, .122 + .45 * pigment, soft(.03, .18, length)),
+    .12 * (1 - pads) + .86 * length);
+
+export const bibCenterY = .778;
+export function bibUV(x, y, z) {
+  // Half of the oval mirrored across the tummy. Continue the entire chart
+  // past its top and bottom so no triangles fold back through the print.
+  const u = Math.min(.99 - 1.06 * Math.abs(x), .51 + 1.86 * z);
+  const v = .55 + .98 * (y - bibCenterY);
+  return tileUV("coat", Math.max(.505, u), mix(.12, clamp(v, .12, .98), soft(.49, .61, u)));
+}
 export const kerchiefUV = (height, fold) => tileUV("cloth", height, (fold + 1) * 0.5);
 
 function paintTile(paint) {
@@ -30,14 +42,21 @@ function paintTile(paint) {
 
 function bodyColor(u, v, ginger) {
   const t = clamp((v - 0.12) / 0.86, 0, 1);
-  const phase = Math.PI * 2 * (3.4 * t + 0.02) + 0.20 * Math.sin(15 * u + 3.4 * t);
   const nap = Math.sin(83 * u + 25 * t + Math.sin(29 * t)) * Math.sin(61 * u - 14 * t);
+  if (u > .51) {
+    const radial = Math.hypot((.99 - u) / .239, (v - .55) / .209);
+    const patch = 1 - soft(.96, 1.03, radial + .008 * nap);
+    return cocoa.map((c, k) => mix(c + 3, [255, 229, 191][k], patch) + 1.45 * nap);
+  }
+  const pigment = mix(clamp((u - .4) / .26, .045, .395), .395, soft(0, .04, t));
+  const tailShade = (u - .122) / .45;
+  const phase = Math.PI * 2 * (3.4 * t + 0.02) + 0.20 * Math.sin(15 * tailShade + 3.4 * t);
   const darkRing = soft(-0.43, 0.48, Math.cos(phase) + 0.048 * nap) * (1 - soft(0.87, 0.98, t));
-  const brush = soft(0.10, 0.30, t);
+  const brush = soft(.1, .30, t) * (1 - soft(.36, .395, u));
   return cocoa.map((c, k) => {
-    const body = c + [116, 76, 54][k] * (u - 0.369);
+    const body = c + [116, 76, 54][k] * (pigment - .369);
     const stripe = mix(ginger[k], c, darkRing);
-    return mix(mix(body, stripe, brush) + 1.9 * nap * brush, [166, 108, 94][k], 1 - soft(0.015, 0.115, v));
+    return mix(mix(body, stripe, brush) + 1.9 * nap, [248, 161, 120][k], 1 - soft(0.015, 0.115, v));
   });
 }
 
@@ -47,34 +66,6 @@ function clothColor(u, v) {
   return [155 + 21 * v + 19 * hem + weave, 43 + 10 * v + 12 * hem + weave, 42 + 8 * v + 9 * hem + weave];
 }
 
-function forepawPatch() {
-  const pixels = Buffer.alloc(tile * tile * 3);
-  const soft = (a, b, v) => MathUtils.smoothstep(v, a, b);
-  for (let y = 0; y < tile; y++) {
-    const t = (y - 1) / (tile - 2);
-    for (let x = 0; x < tile; x++) {
-      const u = (x - 1) / (tile - 2),
-        around = Math.PI * 2 * (u - 0.5);
-      const mitten = soft(0.53, 0.87, t);
-      const nap = Math.cos(around) * 2.2 + Math.sin(around * 15 + t * 42) * Math.sin(around * 21 - t * 57) * 1.25;
-      // Palm faces inwards. These marks only turn towards the camera when the paw turns.
-      const bean = (u0, t0, rx, ry) => 1 - soft(0.76, 1.04, Math.hypot((u - u0) / rx, (t - t0) / ry));
-      const pads = Math.max(
-        bean(0.5, 0.783, 0.084, 0.047),
-        bean(0.422, 0.861, 0.029, 0.028),
-        bean(0.5, 0.877, 0.031, 0.031),
-        bean(0.578, 0.861, 0.029, 0.028),
-      );
-      const fur = cocoa.map((c, k) => c + [8, 6, 4][k] - [15, 11, 8][k] * mitten + nap);
-      pixels.set(
-        fur.map((v, k) => Math.round(MathUtils.lerp(v, [161, 103, 88][k], pads * 0.47))),
-        (y * tile + x) * 3,
-      );
-    }
-  }
-  return pixels;
-}
-
 function raw(input, width, height, left, top) {
   return { input, raw: { width, height, channels: 3 }, left, top };
 }
@@ -82,7 +73,7 @@ function raw(input, width, height, left, top) {
 export async function packClassicAtlas({ data, finish, width: srcW, height: srcH, ginger }) {
   const sourceRGB = { raw: { width: srcW, height: srcH, channels: 3 } };
   const face = await sharp(data, sourceRGB).resize(height, height).raw().toBuffer();
-  const tiles = { coat: paintTile((u, v) => bodyColor(u, v, ginger)), arm: forepawPatch(), cloth: paintTile(clothColor) };
+  const tiles = { coat: paintTile((u, v) => bodyColor(u, v, ginger)), cloth: paintTile(clothColor) };
   const color = sharp({ create: { width, height, channels: 3, background: "#815033" } })
     .composite([raw(face, height, height, 0, 0),
       ...Object.entries(tiles).map(([key, input]) => raw(input, tile, tile, x0, tileY[key]))])
@@ -125,7 +116,6 @@ export async function packClassicAtlas({ data, finish, width: srcW, height: srcH
         Math.round(127.5 * (1 + 1 / length))], 3 * i);
     } else if (x * 2 >= x0 - 4) {
       if (y * 2 >= tileY.cloth - 6 && y * 2 < tileY.cloth + tile + 6) roughness = 195;
-      else if (y * 2 >= tileY.arm - 6 && y * 2 < tileY.arm + tile + 6) roughness = 222;
     }
     pbr.set([255, roughness, 0], 3 * (y * mapWidth + x));
   }

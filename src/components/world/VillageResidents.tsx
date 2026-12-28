@@ -2,37 +2,55 @@
 
 import { Html } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { startTransition, Suspense, useEffect, useRef, useState } from "react";
 import type { Group } from "three";
 import { RESIDENT_IDS, RESIDENT_NAMES, type ResidentId } from "@/constants/world/residents";
 import { walkSurfaceHeight } from "@/constants/world";
 import { RIVER_BENCH, RIVER_GATE } from "@/constants/world/riverWalk";
-import { PLAYER_ANIM } from "@/constants/playerAnimations";
-import { nearestResident, residentAt, residentScene, type Greeting } from "@/domain/residents";
+import { PLAYER_ANIM, RESIDENT_GESTURES, type ResidentGesture } from "@/constants/playerAnimations";
+import { GREETING_RANGE, nearestResident, residentAt, residentScene, type Greeting } from "@/domain/residents";
+import { petalCoursePoint } from "@/constants/world/petalLanding";
+import { PETAL_FLIGHT_MS, PETAL_TARGET_POSITION } from "@/domain/petalBoat";
+import { usePetalBoatStore } from "@/stores/petalBoatStore";
 import { FINDS } from "@/domain/souvenirs";
-import { STRIDE_V92_REMI_MODEL, STRIDE_V92_REPA_MODEL } from "@/lib/player/canonModelProfiles";
-import type { PlayerModelProfile } from "@/domain/player/modelProfile";
+import { ATELIER_RESIDENT_MODELS, residentTier, type ResidentTier } from "@/lib/player/atelierModelProfiles";
 import { GRAPHICS_PRESETS } from "@/constants/rendering";
 import { useGraphicsStore } from "@/stores/graphicsStore";
+import { photoActive, usePhotoStore } from "@/stores/photoStore";
 import { lastGreeting } from "@/runtime/residentGreetings";
 import { syncVillageClock, villageNow } from "@/runtime/villageClock";
 import { worldFrameState } from "@/runtime/worldFrameState";
 import { useSouvenirs } from "@/stores/souvenirStore";
 import { PandaBody, usePandaModel } from "./PandaModel";
 
-const profiles = { repa: STRIDE_V92_REPA_MODEL, remi: STRIDE_V92_REMI_MODEL };
-const handheldProfiles = {
-  repa: { ...profiles.repa, urls: ["/models/player/canon-stride-v9.2/distance/Repa.glb"] },
-  remi: { ...profiles.remi, urls: ["/models/player/canon-stride-v9.2/distance/Remi.glb"] },
-};
+const petalBasket = petalCoursePoint(PETAL_TARGET_POSITION, 1);
 
-function Resident({ id, profile }: { id: ResidentId; profile: PlayerModelProfile }) {
+function Resident({
+  id,
+  initialTier,
+  entryReady,
+  broadcastGreeting,
+}: {
+  id: ResidentId;
+  initialTier: ResidentTier;
+  entryReady: boolean;
+  broadcastGreeting: (value: Greeting) => void;
+}) {
+  const [tier, setTier] = useState(initialTier);
+  const requestedTier = useRef(initialTier);
+  const profile = ATELIER_RESIDENT_MODELS[id][tier];
+  const photographing = usePhotoStore(photoActive);
   const group = useRef<Group>(null!);
   const shadows = useGraphicsStore(s => GRAPHICS_PRESETS[s.quality].shadows);
   const model = usePandaModel(group, true, profile);
   const [caption, setCaption] = useState<string | null>(null);
   const visibleCaption = useRef<string | null>(null);
+  const [near, setNear] = useState(false);
+  const wasNear = useRef(false);
+  const [menu, setMenu] = useState(false);
+  const nameButton = useRef<HTMLButtonElement>(null);
   const lastShadow = useRef(0);
+  const shadowSettlesAt = useRef(0);
   const lastVisibleTime = useRef<number | null>(null);
   // A resident can arrive while the visitor and sun are both stationary.
   useEffect(() => {
@@ -43,51 +61,118 @@ function Resident({ id, profile }: { id: ResidentId; profile: PlayerModelProfile
   useFrame((state) => {
     const now = villageNow();
     const pose = residentScene(id, now, lastGreeting(id));
-    group.current.position.set(pose.x, walkSurfaceHeight(pose.x, pose.z), pose.z);
+    // Remi can notice a catch from her usual route without leaving other visitors.
+    if (id === "remi" && !pose.line && Math.hypot(pose.x - petalBasket.x, pose.z - petalBasket.z) < 8.5) {
+      const { lastRun, result } = usePetalBoatStore.getState();
+      if (result === "caught" && lastRun) {
+        const age = (performance.now() - lastRun.startedAt - PETAL_FLIGHT_MS) / 1000;
+        if (age >= 0.15 && age < 2.1) {
+          pose.line = "쏙 들어갔다!";
+          if (pose.action === PLAYER_ANIM.IDLE) {
+            const face = Math.atan2(petalBasket.x - pose.x, petalBasket.z - pose.z);
+            const weight = Math.min(1, (age - 0.15) * 4, (2.1 - age) * 3);
+            pose.ry += weight * Math.atan2(Math.sin(face - pose.ry), Math.cos(face - pose.ry));
+            pose.action = PLAYER_ANIM.WAVE;
+            pose.actionSeconds = age - 0.15;
+          }
+        }
+      }
+    }
+    if (photographing && id === "remi") {
+      const waving = pose.action === PLAYER_ANIM.WAVE;
+      if (usePhotoStore.getState().waving !== waving) usePhotoStore.setState({ waving });
+    }
+    group.current.position.set(pose.x, walkSurfaceHeight(pose.x, pose.z) + pose.height, pose.z);
     group.current.rotation.y = pose.ry;
     const distance = state.camera.position.distanceToSquared(group.current.position);
     group.current.visible = distance < 75 * 75;
+    if (entryReady && initialTier === "hero" && group.current.visible) {
+      const desired = residentTier(requestedTier.current, distance);
+      if (requestedTier.current !== desired) {
+        requestedTier.current = desired;
+        // Keep the current rig on screen while the other GLB loads.
+        startTransition(() => setTier(desired));
+      }
+    }
     const authoredWalkSpeed = profile.speeds?.walk ?? 2.8;
     const walkingPace = pose.action === PLAYER_ANIM.WALK ? pose.speed / authoredWalkSpeed : 1;
     if (group.current.visible) {
       const authoredSeconds = pose.action === PLAYER_ANIM.WALK
         ? pose.walkDistance / authoredWalkSpeed : pose.actionSeconds;
       const resume = lastVisibleTime.current === null || Math.abs(now - lastVisibleTime.current) > 350;
-      model.playResidentAction(pose.action, walkingPace, authoredSeconds, resume);
+      model.playResidentAction(pose.action, walkingPace, authoredSeconds, resume, pose.standingUp);
       lastVisibleTime.current = now;
     } else {
       lastVisibleTime.current = null;
     }
     // Nearby moving characters participate in the existing cached sun shadows.
-    if (shadows && distance < 30 * 30 && state.clock.elapsedTime - lastShadow.current > 0.22 && pose.action !== PLAYER_ANIM.IDLE) {
+    if (pose.action !== PLAYER_ANIM.IDLE || pose.standingUp) shadowSettlesAt.current = state.clock.elapsedTime + 0.65;
+    if (shadows && distance < 30 * 30 && state.clock.elapsedTime - lastShadow.current > 0.22 && state.clock.elapsedTime < shadowSettlesAt.current) {
       lastShadow.current = state.clock.elapsedTime;
       worldFrameState.invalidateShadows();
     }
     const me = worldFrameState.player;
-    const next = Math.hypot(me.x - pose.x, me.z - pose.z) <= 12 ? pose.line : null;
+    const separation = Math.hypot(me.x - pose.x, me.z - pose.z);
+    const close = separation <= GREETING_RANGE;
+    if (close !== wasNear.current) {
+      wasNear.current = close;
+      setNear(close);
+      if (!close) setMenu(false);
+    }
+    const next = separation <= 12 ? pose.line : null;
     if (visibleCaption.current !== next) { visibleCaption.current = next; setCaption(next); }
   });
-  return <group ref={group} dispose={null} name={RESIDENT_NAMES[id]}>
+  function cue(gesture: ResidentGesture) {
+    const at = villageNow(), me = worldFrameState.player;
+    const target = residentAt(id, at);
+    if (Math.hypot(me.x - target.x, me.z - target.z) <= GREETING_RANGE)
+      broadcastGreeting({ resident: id, at, x: me.x, z: me.z, gesture });
+    setMenu(false);
+    nameButton.current?.focus();
+  }
+  return <group ref={group} name={RESIDENT_NAMES[id]}>
     <PandaBody {...model} action={model.getCurrentAction()} castShadow={shadows} fakeShadow={!shadows} />
-    {caption !== null && <Html position={[0, 2.95, 0]} center zIndexRange={[16, 10]} style={{ pointerEvents: "none" }}>
-      <div className="resident-caption"><span>{RESIDENT_NAMES[id]}</span>{caption && <p>{caption}</p>}</div>
+    {!photographing && caption !== null && <Html position={[0, 2.95, 0]} center zIndexRange={[16, 10]} style={{ pointerEvents: "none" }}>
+      <div className="resident-caption" onBlur={event => {
+        if (menu && !event.currentTarget.contains(event.relatedTarget)) setMenu(false);
+      }} onKeyDown={event => {
+        if (event.key === "Escape" && menu) { event.stopPropagation(); setMenu(false); nameButton.current?.focus(); }
+      }}>
+        {near ? <button type="button" className="resident-name-control" ref={nameButton}
+          onClick={() => setMenu(!menu)} aria-label={`${RESIDENT_NAMES[id]} 동작 고르기`}
+          aria-expanded={menu} aria-controls={`resident-gestures-${id}`}>{RESIDENT_NAMES[id]} ▾</button>
+          : <span>{RESIDENT_NAMES[id]}</span>}
+        {near && menu && <div className="resident-actions" role="group" id={`resident-gestures-${id}`}
+          aria-label={`${RESIDENT_NAMES[id]} 동작`}>
+          <button type="button" onClick={() => cue("stretch")}>{RESIDENT_GESTURES.stretch.label}</button>
+          <button type="button" onClick={() => cue("lookAround")}>{RESIDENT_GESTURES.lookAround.label}</button>
+        </div>}
+        {caption && !menu && <p role="status">{caption}</p>}
+      </div>
     </Html>}
   </group>;
 }
 
-function ResidentModels({ entryReady }: { entryReady: boolean }) {
+function ResidentModels({
+  entryReady,
+  broadcastGreeting,
+}: {
+  entryReady: boolean;
+  broadcastGreeting: (value: Greeting) => void;
+}) {
   const getThree = useThree(state => state.get);
   const [arrival] = useState(() => {
-    const handheld = getThree().size.width <= 740 || window.matchMedia?.("(pointer: coarse)").matches;
-    const models = handheld ? handheldProfiles : profiles;
+    const tier: ResidentTier = getThree().size.width <= 740 || window.matchMedia?.("(pointer: coarse)").matches ? "compact" : "hero";
     const now = villageNow();
     return RESIDENT_IDS.map(id => {
       const { x, z } = residentAt(id, now);
-      return { id, profile: models[id], distance: Math.hypot(x - RIVER_GATE.x, z - RIVER_GATE.z) };
+      return { id, tier, distance: Math.hypot(x - RIVER_GATE.x, z - RIVER_GATE.z) };
     }).sort((a, b) => a.distance - b.distance);
   });
-  return arrival.map(({ id, profile }, index) => (index === 0 || entryReady) && (
-    <Suspense key={id} fallback={null}><Resident id={id} profile={profile} /></Suspense>
+  return arrival.map(({ id, tier }, index) => (index === 0 || entryReady) && (
+    <Suspense key={id} fallback={null}>
+      <Resident id={id} initialTier={tier} entryReady={entryReady} broadcastGreeting={broadcastGreeting} />
+    </Suspense>
   ));
 }
 
@@ -159,5 +244,5 @@ export function VillageResidents({ broadcastGreeting, entryReady }: {
       if (now - seatedSince.current >= 2200) bag.collect("postcard");
     } else seatedSince.current = null;
   });
-  return <><ResidentModels entryReady={entryReady} /><FoundObjects /></>;
+  return <><ResidentModels entryReady={entryReady} broadcastGreeting={broadcastGreeting} /><FoundObjects /></>;
 }

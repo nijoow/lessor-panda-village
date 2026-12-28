@@ -1,5 +1,6 @@
 import { preferredGreeting, readGreeting, type Greeting } from "@/domain/residents";
 import { RESIDENT_IDS, type ResidentId } from "@/constants/world/residents";
+import type { PlaceId } from "@/constants/world/places";
 import { RIVER_GATE } from "@/constants/world/riverWalk";
 import { createUuid } from "@/utils/uuid";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
@@ -63,6 +64,7 @@ export class WorldTransport {
   private players = new Map<string, PlayerState>();
   private context: Context | null = null;
   private greetings: Partial<Record<ResidentId, Greeting>> = {};
+  private placeId: PlaceId = "village";
   private latestPose: PlayerPose = {
     ...RIVER_GATE,
     y: 0,
@@ -88,7 +90,17 @@ export class WorldTransport {
       this.listeners.delete(listener);
     };
   };
-  getPlayerData = (id: string) => this.players.get(id);
+  getPlayerData = (id: string) => {
+    const player = this.players.get(id);
+    return player?.placeId === this.placeId ? player : undefined;
+  };
+  setPlace(placeId: PlaceId, arrival: typeof RIVER_GATE) {
+    if (this.placeId === placeId) return;
+    this.placeId = placeId;
+    this.latestPose = { ...arrival, y: 0, anim: PLAYER_ANIM.IDLE };
+    this.publishIds();
+    this.sendLatest();
+  }
   private update(patch: Partial<Snapshot>) {
     this.snapshot = { ...this.snapshot, ...patch };
     this.listeners.forEach((listener) => listener());
@@ -97,7 +109,7 @@ export class WorldTransport {
     return this.context === context;
   }
   private publishIds() {
-    const ids = [...this.players.keys()].sort();
+    const ids = [...this.players.values()].filter(player => player.placeId === this.placeId).map(player => player.id).sort();
     if (
       ids.length !== this.snapshot.remotePlayerIds.length ||
       ids.some((id, index) => id !== this.snapshot.remotePlayerIds[index])
@@ -318,8 +330,9 @@ export class WorldTransport {
                 this.acceptGreeting(value);
               }
             }
+            const previous = this.players.get(id);
             this.players.set(id, player);
-            this.publishIds();
+            if (previous?.placeId !== player.placeId) this.publishIds();
           }
         })
         .on("broadcast", { event: "chat" }, ({ payload }) => {
@@ -354,7 +367,7 @@ export class WorldTransport {
       type: "broadcast",
       event: "move",
       payload: {
-        nickname: this.identity!.nickname, ...this.latestPose,
+        nickname: this.identity!.nickname, ...this.latestPose, placeId: this.placeId,
         ...(includeRecentEvents ? {
           greetings: Object.values(this.greetings).filter(value => readGreeting(value, this.sceneNow())),
         } : {}),

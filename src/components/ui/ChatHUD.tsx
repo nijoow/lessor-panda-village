@@ -212,7 +212,7 @@ export const ChatHUD = ({
           type="button"
           onClick={openChat}
           aria-label="대화하기"
-          className="hud-surface hud-action chat-trigger"
+          className="hud-surface hud-quiet hud-action chat-trigger"
         >
           <VillageGlyph name="chat" /> 대화하기 <kbd className="mouse-guide">Enter</kbd>
         </button>

@@ -25,10 +25,11 @@ test("each authored step and obstacle retains a grounded, upward-facing stone", 
       for (const record of group) {
         mesh.matrix.copy(record.matrix);
         mesh.updateMatrixWorld(true);
-        ray.set(new Vector3(record.x, 3, record.z), new Vector3(0, -1, 0));
+        const ground = world.walkSurfaceHeight(record.x, record.z);
+        ray.set(new Vector3(record.x, ground + 3, record.z), new Vector3(0, -1, 0));
         const surface = ray.intersectObject(mesh)[0];
-        assert.ok(surface && surface.point.y > 0);
-        assert.ok(mesh.geometry.boundingBox.clone().applyMatrix4(record.matrix).min.y < -0.01);
+        assert.ok(surface && surface.point.y > ground);
+        assert.ok(mesh.geometry.boundingBox.clone().applyMatrix4(record.matrix).min.y < ground - 0.01);
       }
       mesh.geometry.dispose();
     });

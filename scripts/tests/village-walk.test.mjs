@@ -17,7 +17,7 @@ test("offline walk earns four unique souvenirs and restores them after revisitin
     "@react-three/fiber": { useFrame: callback => { updateFrame = callback; } },
     "@react-three/drei": {},
     "./PandaModel": {},
-    "@/lib/player/canonModelProfiles": {},
+    "@/lib/player/atelierModelProfiles": {},
   };
   const cache = new Map();
   const source = path => loadSource(path, deps, globals, cache);

@@ -13,6 +13,8 @@ import { advanceVertical, cameraMovement } from "./movement";
 import { nearbyObjects, nearestSeat, type PlayerWorld } from "./proximity";
 import { choosePlayerAnimation } from "./animation";
 
+import type { PlaceTarget } from "@/constants/world/places";
+
 export type PlayerKeys = Record<Controls, boolean>;
 export const EMPTY_PLAYER_KEYS: PlayerKeys = {
   forward: false,
@@ -30,14 +32,18 @@ interface Commands {
   move: MoveRequest | null;
   sit: number;
   harvest: number;
+  boat?: number;
+  interact?: number;
   emote: { requestId: number; anim: EmoteAnim } | null;
 }
 
 interface FrameInput {
   delta: number;
   camera: { x: number; z: number };
+  cameraTarget?: Point;
   keys: PlayerKeys;
   disabled: boolean;
+  boatAvailable?: boolean;
   /** Model-specific speed; callers without a profile retain the legacy speed. */
   speedMultiplier?: number;
   footstepDistance?: number;
@@ -45,11 +51,13 @@ interface FrameInput {
 }
 
 export type PlayerEvent =
-  | { kind: "jump" | "land" | "guestbook" }
+  | { kind: "jump" | "land" | "guestbook" | "boat" }
+  | { kind: "place"; target: PlaceTarget }
   | { kind: "footstep"; running: boolean }
   | { kind: "harvest"; index: number };
 
 interface Environment extends PlayerWorld {
+  placeTarget?(x: number, z: number): PlaceTarget | null;
   collision: CollisionCheck;
   findPath: (start: Point, end: Point) => Point[];
 }
@@ -71,7 +79,7 @@ export class PlayerController {
   private pathIndex = 0;
   private stepDistance = 0;
   private previousKeys = { interact: false, wave: false, dance: false };
-  private consumed = { move: 0, sit: 0, harvest: 0, emote: 0 };
+  private consumed = { interact: 0, move: 0, sit: 0, harvest: 0, boat: 0, emote: 0 };
   private events: PlayerEvent[] = [];
   private nearby = {
     bench: null as number | null,
@@ -79,7 +87,13 @@ export class PlayerController {
     bamboo: null as number | null,
   };
 
-  constructor(private readonly world: Environment, start = { x: 0, z: 0, ry: 0 }) {
+  constructor(private readonly world: Environment, start = { x: 0, z: 0, ry: 0 }, initial?: { commands: Commands; keys: PlayerKeys }) {
+    if (initial) {
+      const { commands, keys } = initial;
+      this.consumed = { interact: commands.interact ?? 0, boat: commands.boat ?? 0,
+        move: commands.move?.requestId ?? 0, sit: commands.sit, harvest: commands.harvest, emote: commands.emote?.requestId ?? 0 };
+      this.previousKeys = { interact: keys.interact, wave: keys.emoteWave, dance: keys.emoteDance };
+    }
     Object.assign(this.target, start);
     Object.assign(this.pose, start);
   }
@@ -106,10 +120,11 @@ export class PlayerController {
     this.events.length = 0;
     const { commands } = input;
     const keys = input.disabled ? EMPTY_PLAYER_KEYS : input.keys;
-    const toggle =
-      !input.disabled &&
-      ((keys.interact && !this.previousKeys.interact) ||
-        commands.sit !== this.consumed.sit);
+    const press = commands.interact ?? 0;
+    const interact = !input.disabled &&
+      (press !== this.consumed.interact || (keys.interact && !this.previousKeys.interact));
+    const sit = !input.disabled && commands.sit !== this.consumed.sit;
+    const boat = !input.disabled && (commands.boat ?? 0) !== this.consumed.boat;
     const harvest =
       !input.disabled && commands.harvest !== this.consumed.harvest;
     let requestedEmote: EmoteAnim | null =
@@ -129,7 +144,9 @@ export class PlayerController {
       wave: input.keys.emoteWave,
       dance: input.keys.emoteDance,
     };
+    this.consumed.interact = press;
     this.consumed.sit = commands.sit;
+    this.consumed.boat = commands.boat ?? 0;
     this.consumed.harvest = commands.harvest;
     this.consumed.emote = commands.emote?.requestId ?? 0;
     if (commands.move && commands.move.requestId !== this.consumed.move) {
@@ -145,8 +162,9 @@ export class PlayerController {
     const keyboardMoving =
       keys.forward || keys.backward || keys.left || keys.right;
 
+    const placeTarget = this.world.placeTarget?.(this.pose.x, this.pose.z) ?? null;
     if (this.seat) {
-      if (toggle || keyboardMoving || keys.jump) this.stand();
+      if (interact || sit || keyboardMoving || keys.jump) this.stand();
       else {
         this.target.x = this.seat.x;
         this.target.y = BENCH_SPEC.groupY;
@@ -155,12 +173,14 @@ export class PlayerController {
       }
     } else {
       this.nearby = nearbyObjects(this.world, this.target.x, this.target.z);
-      const active = chooseInteraction({ sitting: false, ...this.nearby });
-      const action =
-        !input.disabled && (toggle || (harvest && active === "harvest"))
-          ? active
-          : null;
-      if (action === "sit" && this.nearby.bench !== null) {
+      const active = chooseInteraction({ sitting: false, ...this.nearby, boat: input.boatAvailable, place: !!placeTarget });
+      const tapped = (sit && active === "sit") || (harvest && active === "harvest") ||
+        (boat && active === "boat");
+      const action = interact || tapped ? active : null;
+      if (placeTarget && action === "place") {
+        this.clearPath();
+        this.events.push({ kind: "place", target: placeTarget });
+      } else if (action === "sit" && this.nearby.bench !== null) {
         this.seat = nearestSeat(
           this.world.benches[this.nearby.bench],
           this.target.x,
@@ -169,8 +189,8 @@ export class PlayerController {
         this.clearPath();
         this.emote = null;
         this.vertical = { y: 0, velocity: 0, grounded: true };
-      } else if (action === "guestbook") {
-        this.events.push({ kind: "guestbook" });
+      } else if (action === "guestbook" || action === "boat") {
+        this.events.push({ kind: action });
         this.clearPath();
       } else if (action === "harvest" && this.nearby.bamboo !== null) {
         this.events.push({ kind: "harvest", index: this.nearby.bamboo });
@@ -186,7 +206,7 @@ export class PlayerController {
       }
     }
 
-    let moving = false;
+    let walked = false;
     if (!this.seat) {
       if (keyboardMoving) this.clearPath();
       const vertical = advanceVertical(this.vertical, keys.jump, dt);
@@ -205,14 +225,15 @@ export class PlayerController {
       let reachedPoint: Point | undefined;
       const forward = Number(keys.forward) - Number(keys.backward);
       const right = Number(keys.right) - Number(keys.left);
-      if (forward || right)
+      if (forward || right) {
+        const lookAt = input.cameraTarget ?? this.pose;
         direction = cameraMovement(
           forward,
           right,
-          this.pose.x - input.camera.x,
-          this.pose.z - input.camera.z,
+          lookAt.x - input.camera.x,
+          lookAt.z - input.camera.z,
         );
-      else {
+      } else {
         const point = this.path[this.pathIndex];
         if (point) {
           const dx = point.x - this.target.x,
@@ -228,8 +249,7 @@ export class PlayerController {
           } else if (++this.pathIndex >= this.path.length) this.clearPath();
         }
       }
-      moving = direction.x !== 0 || direction.z !== 0;
-      if (moving) {
+      if (direction.x !== 0 || direction.z !== 0) {
         const nextX = reachedPoint?.x ?? this.target.x + direction.x * step,
           nextZ = reachedPoint?.z ?? this.target.z + direction.z * step;
         const canX = !this.world.collision(nextX, this.target.z, this.target.y);
@@ -242,7 +262,8 @@ export class PlayerController {
           canX ? direction.x * step : 0,
           canZ ? direction.z * step : 0,
         );
-        if (traveled > 0 && vertical.grounded) {
+        walked = traveled > 0;
+        if (walked && vertical.grounded) {
           this.stepDistance += traveled;
           const distance = input.footstepDistance !== undefined && Number.isFinite(input.footstepDistance) && input.footstepDistance > .1
             ? input.footstepDistance : (keys.run ? 1.7 : 1.25);
@@ -258,7 +279,7 @@ export class PlayerController {
     }
     const animation = choosePlayerAnimation(
       this.seat !== null,
-      moving,
+      walked,
       keys.run,
       this.emote,
       this.pose.anim,
@@ -270,6 +291,7 @@ export class PlayerController {
     this.pose.ry = lerpAngle(this.pose.ry, this.target.ry, frameLerp(0.12, dt));
     this.pose.anim = animation.anim;
     return {
+      walked,
       pose: this.pose as Readonly<PlayerPose>,
       nearby: this.nearby as Readonly<ReturnType<typeof nearbyObjects>>,
       sitting: this.seat !== null,

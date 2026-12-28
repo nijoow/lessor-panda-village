@@ -7,7 +7,11 @@ import { loadSource } from "./load-source.mjs";
 export async function loadPlayerRig(publicUrl) {
   const path = publicUrl.split("?")[0];
   assert.match(path, /^\/models\/player\/.+\.glb$/);
-  const { json, bin } = readGlb(new URL(`../../../public${path}`, import.meta.url));
+  return loadRigFile(new URL(`../../../public${path}`, import.meta.url));
+}
+
+export async function loadRigFile(url) {
+  const { json, bin } = readGlb(url);
   // The CPU-only loader keeps the mesh, shape keys, skin and every animation track.
   delete json.images;
   delete json.textures;

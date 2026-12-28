@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { Raycaster, Vector3 } from "three";
+import { AnimationMixer, Raycaster, Vector3 } from "three";
 import urls from "../../src/constants/visitorLods.json" with { type: "json" };
 import assets from "../../src/constants/assets.json" with { type: "json" };
 import { brushFrame } from "../visitor/classic-body.mjs";
@@ -73,12 +73,29 @@ for (const [detail, url] of Object.entries(urls)) {
     assert.ok(scarf[0] > 150 && scarf[0] > 2.4 * scarf[1], "red triangular neckerchief");
   });
 
+  test(`the ${detail} visitor has a round cream bib and separate chocolate paws`, async () => {
+    const { scene } = await loadPlayerRig(url);
+    const mesh = scene.getObjectByName("ClassicVisitorBody");
+    scene.updateMatrixWorld(true);
+    const front = (x, y) => sampleSurface(mesh, new Vector3(x, y, 3), new Vector3(0, 0, -1));
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      const at = r => front(r * Math.cos(angle), .778 + r * Math.sin(angle));
+      const [red, green, blue] = at(.18);
+      assert.ok(red > 225 && green > 195 && blue > 155, detail + " gaps inside the bib");
+      assert.ok(at(.28)[1] < 120, detail + " cream leaked past its outline");
+    }
+    for (const x of [-.275, .275]) {
+      assert.ok(front(x, .14)[0] + 15 < front(x, .55)[0], "rounded foot reads against the belly");
+    }
+  });
+
   test(`the ${detail} visitor keeps its shared tail pigments, iris and satin nose on the rendered surfaces`, async () => {
     const { scene } = await loadPlayerRig(url);
     const mesh = scene.getObjectByName("ClassicVisitorBody");
     scene.updateMatrixWorld(true);
     const front = (x, y, image) => sampleSurface(mesh, new Vector3(x, y, 5), new Vector3(0, 0, -1), image);
-    const chest = front(0.20, 0.84), forehead = front(0, 2.16);
+    const chest = front(0.31, 0.84), forehead = front(0, 2.16);
     for (const [t, target] of [[0.43, forehead], [0.58, chest], [0.74, forehead], [0.87, chest], [0.96, forehead]]) {
       const { center, across } = brushFrame(t);
       const ring = sampleSurface(mesh, center.addScaledVector(across, 2.5), across.negate());
@@ -94,3 +111,61 @@ for (const [detail, url] of Object.entries(urls)) {
     }
   });
 }
+
+test("the presenting paw exposes three finger pads and a palm in the near and medium wave", async () => {
+  const { scene, animations } = await loadPlayerRig(urls.near);
+  const mesh = scene.getObjectByName("ClassicVisitorBody");
+  const mixer = new AnimationMixer(scene);
+  const wave = animations.find(clip => clip.name === "RepaWave");
+  mixer.clipAction(wave).play();
+  mixer.setTime(wave.duration * .38);
+  scene.updateMatrixWorld(true);
+  // Probe between the new pads as well as their centres. At the wave crest
+  // the thumb-side edge must not merge into a single peach blob.
+  for (const level of ["near", "medium"]) {
+    if (level === "medium") mesh.geometry = (await loadPlayerRig(urls.medium)).scene.getObjectByName(mesh.name).geometry;
+    const sample = (x, y) => sampleSurface(mesh, new Vector3(x, y, 5), new Vector3(0, 0, -1));
+    const cocoa = sample(.798, 1.312);
+    assert.ok(cocoa[0] < 125, level + " palm has a dark gap between the pads");
+    for (const [x, y] of [[.744, 1.364], [.822, 1.352], [.873, 1.292], [.767, 1.246]]) {
+      const pad = sample(x, y);
+      assert.ok(pad[0] > 220 && pad[0] > cocoa[0] + 100 && pad[1] > cocoa[1] + 70, level + " paw pad at " + x);
+    }
+  }
+});
+
+test("the palm pads turn inward during the stride and only the waving paw turns out", async () => {
+  const { scene, animations } = await loadPlayerRig(urls.near);
+  const body = scene.getObjectByName("ClassicVisitorBody");
+  const { uv, position } = body.geometry.attributes;
+  // The large palm cushion comes first on each hand. Its two polar
+  // vertices bracket four rings of twelve points on the hand bone.
+  const pads = [-1, 1].map(side => {
+    const ids = [];
+    for (let i = 0; i < uv.count; i++) {
+      if (uv.getX(i) > .875 && uv.getY(i) > .285 && uv.getY(i) < .29 && position.getX(i) * side > .55)
+        ids.push(i);
+    }
+    assert.equal(ids.length, 4 * 50);
+    return () => body.getVertexPosition(ids[49], new Vector3())
+      .sub(body.getVertexPosition(ids[0], new Vector3())).normalize();
+  });
+  const mixer = new AnimationMixer(scene);
+  for (const clip of animations.filter(a => /^(RepaIdle|RepaWalk|RepaRun|RepaWave)$/.test(a.name))) {
+    mixer.stopAllAction();
+    mixer.clipAction(clip).reset().play();
+    const frames = Math.round(clip.duration * 200);
+    let previous;
+    for (let i = 0; i <= frames; i++) {
+      const phase = i / frames;
+      mixer.setTime(clip.duration * phase);
+      scene.updateMatrixWorld(true);
+      const [left, right] = pads.map(read => read());
+      assert.ok(left.x > .7, clip.name + " free paw");
+      if (clip.name !== "RepaWave" || phase < .015 || phase > .985) assert.ok(right.x < -.7, clip.name);
+      if (clip.name === "RepaWave" && phase >= .25 && phase <= .75) assert.ok(right.z > .85);
+      if (previous) assert.ok(previous.angleTo(right) < .12, clip.name + " palm must turn continuously");
+      previous = right;
+    }
+  }
+});

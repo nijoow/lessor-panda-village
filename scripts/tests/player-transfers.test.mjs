@@ -13,9 +13,13 @@ import files from "../../src/constants/playerTransferFiles.json" with { type: "j
 import { loadSource } from "./helpers/load-source.mjs";
 
 test("only Brotli uses the internal transfer route and model URLs keep their version", () => {
-  const { proxy } = loadSource("src/proxy.ts", {}, { Response, Headers });
+  const { config, proxy } = loadSource("src/proxy.ts", {}, { Response, Headers });
   for (const file of files) {
-    const url = "http://localhost/models/player/" + file + "?v=1234";
+    const publicPath = "/models/player/" + file;
+    assert.ok(config.matcher.some(pattern => pattern === publicPath ||
+      (pattern.endsWith("/:path*") && publicPath.startsWith(pattern.slice(0, -6)))),
+    `Next's matcher must route ${file} to the proxy`);
+    const url = "http://localhost" + publicPath + "?v=1234";
     const response = (accept) => proxy(new NextRequest(url, { headers: { "Accept-Encoding": accept } }));
     assert.equal(response("br").headers.get("x-middleware-rewrite"), url.replace("/models/player/", "/api/player-model/"));
     const raw = response("br;q=0, identity");

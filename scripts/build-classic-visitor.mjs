@@ -10,14 +10,14 @@ import { buildVisitorLods } from "./visitor/lods.mjs";
 import { bakeVisitorGaits } from "./visitor/gaits.mjs";
 import { packClassicAtlas } from "./visitor/classic-atlas.mjs";
 import { armLengthScale, buildClassicArms } from "./visitor/classic-arms.mjs";
-import { buildClassicBody, buildKerchief, neckY } from "./visitor/classic-body.mjs";
+import { buildClassicBody, buildKerchief, isSeatContact, neckY } from "./visitor/classic-body.mjs";
 import { buildClassicCoat } from "./visitor/classic-coat.mjs";
-import { buildClassicHead, readClassicScan } from "./visitor/classic-head.mjs";
+import { buildClassicHead, cleanNapeUVs, readClassicScan } from "./visitor/classic-head.mjs";
 
 const fromCli = createRequire(import.meta.resolve("@gltf-transform/cli"));
 const { MeshoptSimplifier } = fromCli("meshoptimizer");
 const hindPawSetback = 0.32;
-const rig = readGlb(assetPath("/models/player/repa-quality.glb"));
+const rig = readGlb(sourcePath(manifest.player.sources.motion));
 const { json, bin } = rig,
   mesh = json.meshes[0],
   primitive = mesh.primitives[0];
@@ -27,11 +27,16 @@ const fur = buildClassicBody(jointNames);
 const scarf = buildKerchief(jointNames);
 const source = readGlb(sourcePath(manifest.player.sources.base));
 const scan = await readClassicScan(source);
-const [colorMap, normalMap, roughnessMap] = await packClassicAtlas(await buildClassicCoat(source, scan));
+const coat = await buildClassicCoat(source, scan);
+const [colorMap, normalMap, roughnessMap] = await packClassicAtlas(coat);
 await MeshoptSimplifier.ready;
+// Lock the restored head reduction independently of changes below the neck.
+const headBudget = 7832;
+const furBudget = 18000 - headBudget - (arms.indices.length + scarf.indices.length) / 3;
 const furPositions = Float32Array.from(fur.position);
+// Both the sole roll and the narrow seat contact need stable support vertices.
 const pawLocks = Uint8Array.from({ length: furPositions.length / 3 }, (_, i) =>
-  Number(furPositions[3 * i + 1] < 0.081),
+  Number(furPositions[3 * i + 1] < 0.081 || isSeatContact(...furPositions.subarray(3 * i, 3 * i + 3))),
 );
 const [furIndices] = MeshoptSimplifier.simplifyWithAttributes(
   Uint32Array.from(fur.indices),
@@ -41,7 +46,7 @@ const [furIndices] = MeshoptSimplifier.simplifyWithAttributes(
   2,
   [1, 1],
   pawLocks,
-  5600 * 3,
+  furBudget * 3,
   0.009,
 );
 const [furMap, furCount] = MeshoptSimplifier.compactMesh(furIndices);
@@ -61,8 +66,9 @@ for (const [key, size] of [
 }
 fur.indices = furIndices;
 const parts = [fur, arms, scarf];
-const headBudget = 18000 - parts.reduce((faces, part) => faces + part.indices.length / 3, 0);
-parts.push(buildClassicHead(scan, jointNames, MeshoptSimplifier, headBudget));
+const head = buildClassicHead(scan, jointNames, MeshoptSimplifier, headBudget);
+cleanNapeUVs(head, coat);
+parts.push(head);
 let count = 0;
 const assembled = [];
 for (const part of parts) {
@@ -99,8 +105,11 @@ function setAttribute(name, packed, stride) {
 setAttribute("POSITION", assemble("position", 3, Float32Array), 3);
 setAttribute("NORMAL", assemble("normal", 3, Float32Array), 3);
 setAttribute("TEXCOORD_0", assemble("uv", 2, Float32Array), 2);
-setAttribute("WEIGHTS_0", assemble("weights", 4, Float32Array), 4);
-setAttribute("JOINTS_0", assemble("joints", 4, Uint8Array), 4);
+const jointIds = assemble("joints", 4, Uint8Array);
+const weights = assemble("weights", 4, Float32Array);
+for (let i = 0; i < jointIds.length; i++) if (!weights[i]) jointIds[i] = 0;
+setAttribute("WEIGHTS_0", weights, 4);
+setAttribute("JOINTS_0", jointIds, 4);
 const indices = json.accessors[primitive.indices];
 indices.count = nearIndices.length;
 changed.set(indices.bufferView, Buffer.from(nearIndices.buffer));
@@ -205,6 +214,28 @@ json.textures = json.images.map((_, source) => ({ sampler: 0, source }));
 mesh.name = "Classic red panda";
 json.nodes.find((n) => n.mesh === 0).name = "ClassicVisitorBody";
 json.asset.extras = { visitorSource: "classic-plush", headSource: manifest.player.sources.base, motionSource: "repa-quality" };
+
+// The original walk/run hold the spine and head on two static keys.
+// Give these rotations the same clock as the feet before baking motion.
+for (const clip of json.animations.filter(a => /^Repa(Walk|Run)$/.test(a.name))) {
+  const rotation = name => clip.channels.find(ch =>
+    ch.target.path === "rotation" && ch.target.node === id(name));
+  const clock = clip.samplers[rotation("hips").sampler].input;
+  for (const name of ["spine", "head"]) {
+    const track = clip.samplers[rotation(name).sampler];
+    const output = json.accessors[track.output];
+    if (output.count !== 2 || track.interpolation !== "STEP") {
+      throw Error("Expected a static visitor " + name + " rotation");
+    }
+    const values = accessorInfo(rig, track.output);
+    const rest = Array.from({ length: 4 }, (_, i) => readComponent(values, 0, i));
+    track.input = clock;
+    track.interpolation = "LINEAR";
+    output.count = json.accessors[clock].count;
+    const keys = Float32Array.from({ length: 4 * output.count }, (_, i) => rest[i % 4]);
+    changed.set(output.bufferView, Buffer.from(keys.buffer));
+  }
+}
 
 let size = 0;
 const chunks = [];
